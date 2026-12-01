@@ -5,7 +5,8 @@
 流程由代码推进，模型只在被允许的位置说话。知识问答的每条结论都能指回证据；
 CBT 的每一步都能说清走到哪、谁确认过。
 
-`v0.7.0` · Java 21 / Spring Boot 3.5 · H2 或 PostgreSQL 16 + pgvector · 212 项测试通过 · 未上线
+`v0.8.0` · 两套实现并排：`java/`（Java 21 / Spring Boot 3.5）与 `go/`（Go 1.27 标准库）·
+H2 / PostgreSQL 16 + pgvector / SQLite · 235 项测试通过 · 未上线
 
 ![房间：点一下小人，它才开始问](docs/assets/current/room.png)
 
@@ -61,18 +62,28 @@ powershell -ExecutionPolicy Bypass -File scripts\stack.ps1 up   # Windows 原生
 ### 本机 jar（没有 Docker 时）
 
 ```bash
-cd backend
+cd java
 mvn -o package
 
 export PSYCH_USER_SECRET="换成你自己的随机串，至少 16 字节"
 export PSYCH_INTERNAL_TOKEN="dev-internal-token"
 
-java -jar psych-app/target/psych-app-0.7.0.jar \
+java -jar psych-app/target/psych-app-0.8.0.jar \
   --server.port=8099 --spring.profiles.active=h2        # 默认接本机 Ollama
 # 没有 Ollama 只想看流程：--spring.profiles.active=h2,stub
 ```
 
 `h2` 档默认连本机 Ollama（`qwen3-8b` + `bge-m3`，1024 维）；`h2,stub` 零依赖、可离线。
+
+### Go 版（零依赖）
+
+同一套契约的 Go 移植，一个进程 + SQLite，不需要 JVM、数据库或 Docker：
+
+```bash
+cd go && go run ./cmd/psychd        # → http://localhost:8099/room/
+```
+
+默认桩模型；接真模型、真向量、后台令牌的环境变量见 [go/README](go/README.md)。
 
 ### 入口
 
@@ -149,7 +160,9 @@ id 也不是自增序号。不注册就能完整使用；账号是自愿的叠�
 总结   存下这一轮
 ```
 
-任何一步命中安全规则，流程立即停在转介页，给出你所在地区的急救与心理援助路径（不写死号码），后续消息不会把对话拉回普通流程。
+任何一步命中安全规则，流程立即停在转介纸：纸片上的话由"房间"说，不由那个坐着的人说；
+输入行整条撤掉，下面是可拨号的求助清单（`PSYCH_HOTLINES` 按服务地区配置，留空则只说"你所在地区的
+急救电话 / 心理援助热线"）、你自己留的联系人，和一段可以直接复制的求助话。后续消息不会把对话拉回普通流程。
 
 用户侧还有四件事，都是为了"把话说出来"和"知道有没有变好"：**语音输入**（Chrome/Edge 浏览器内转写，
 Firefox 走本机转写、不落库）、**情绪刻度**（自己点 0–10，单轮折线、窗外 30 天）、
@@ -159,8 +172,10 @@ Firefox 走本机转写、不落库）、**情绪刻度**（自己点 0–10，�
 
 ## 代码结构
 
+两份实现并排放在仓库根目录，不互相嵌套，各自能独立跑：
+
 ```
-backend/
+java/                     Java 21 + Spring Boot 3.5（默认部署形态）
 ├── psych-common          领域模型 + 端口（ChatPort / EmbeddingPort / CbtSessionStore …）
 ├── psych-session         会话状态、消息、逐轮轨迹
 ├── psych-knowledge       Markdown 解析、父子块切分、证据抽取
@@ -168,10 +183,23 @@ backend/
 ├── psych-agent           CbtFlow、安全分流、流程/规则/参数配置
 ├── psych-infrastructure  存储实现（内存 / JDBC）、模型适配（桩 / HTTP）、输出闸门
 └── psych-app             启动入口、REST、页面、种子数据
+
+go/                       Go 1.27 + 标准库（同一套契约的移植，见 go/README.md）
+├── cmd/psychd            显式装配入口
+└── internal/             domain · session · knowledge · rag · agent · storage · ai · guard
+                          · httpapi · runtime · config · ratelimit · text · support
 ```
 
 依赖单向：`app → agent / infrastructure → knowledge / rag / session → common`。
 `rag` 不依赖 `agent`，换库或换模型只改 `infrastructure` 里的适配器。详见 [模块与技术栈](docs/02-架构/01-模块与技术栈.md)。
+
+Go 版复用 `java/config` 与 `java/psych-app` 的静态页面，只把运行时换成 SQLite + 一个进程：
+
+```bash
+cd go && go run ./cmd/psychd      # → http://localhost:8099/room/，无模型、无数据库、无 Docker
+```
+
+两边路由 112 条逐条对齐、接口契约逐字段对齐；Go 版能力面、性能对照与已知差异见 [go/README](go/README.md)。
 
 ## 后台
 
@@ -191,10 +219,11 @@ backend/
 ## 当前状态
 
 - **已实现**：两个工作流与门外自由对话、审核知识库、安全分流与转介、可选账号、记录导出与一次性分享、
-  后台可配置与回滚、四类职责分离与成员管理、提示词可运营、容器化一键启动；`mvn -o test` 212 项通过，
+  后台可配置与回滚、四类职责分离与成员管理、提示词可运营、容器化一键启动；
+  等待可解释可取消、失败保留原文、窗外可搜索；`mvn -o test` 233 项通过，
   H2 档与容器档均实跑。
 - **只在小样本上验证**：真实模型仅 CPU 跑过（34 条正式集），单轮 30–60 秒；安全集 25 条、流程集 8 条。
-- **明确未做**：临床审核签字、邮箱验证、真人兜底、跨会话疗程、PHQ-9 等量表、GPU/云端成本对比。
+- **明确未做**：临床审核签字、邮箱验证、真人兜底、跨会话疗程、PHQ-9 等量表、GPU/云端成本对比、token 级流式。
 
 完整清单见 [版本记录 §当前边界](docs/06-评估/01-版本记录.md#当前边界)。
 

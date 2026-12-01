@@ -1,0 +1,642 @@
+/* 房间页样式：从 index.html 拆出来，便于缓存与压缩。 */
+  :root{
+    /* 黄昏，不是深夜：墙是暖灰泥，地是旧木，光从窗子斜进来。
+       明暗按 60-30-10 分——六成中性暖色打底，三成赭石过渡，一成金橙做高光，
+       所以整体亮起来也不会有"开了顶灯"的平。 */
+    --wall:#3a2b22; --wall-dark:#241a15;
+    --floor:#33251b; --floor-dark:#171110;
+    --glow:#E7B57C; --mist:#F7EFE4;
+    --paper:#F6EFE4; --ink:#241F1A;
+    --serif:"Source Han Serif SC","Noto Serif SC","Songti SC","SimSun",serif;
+    --sans:"PingFang SC","Source Han Sans SC","Microsoft YaHei",system-ui,sans-serif;
+    --mono:"JetBrains Mono","SF Mono",Consolas,monospace;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{height:100%;}
+  /* 移动端浏览器地址栏会伸缩：100% 跟的是布局视口，软键盘弹起时输入行容易被盖住。
+     dvh 跟的是当前可视高度，能跟着键盘一起缩。老浏览器回落到上面那行。 */
+  @supports (height: 100dvh){
+    html,body{height:100dvh;}
+  }
+  body{background:#171110; color:var(--mist); font-family:var(--sans); overflow:hidden; -webkit-font-smoothing:antialiased;}
+  ::-webkit-scrollbar{width:6px;}
+  ::-webkit-scrollbar-track{background:transparent;}
+  ::-webkit-scrollbar-thumb{background:rgba(232,201,160,.16); border-radius:3px;}
+
+  .scene{position:absolute; inset:0; opacity:0; pointer-events:none; transition:opacity .6s ease;}
+  .scene.is-active{opacity:1; pointer-events:auto;}
+
+  #room .room{transition:transform .9s cubic-bezier(.4,0,.2,1), filter .7s ease, opacity .7s ease;}
+
+  .wall{position:absolute;}
+  .wall.back{left:16%; right:0; top:6%; bottom:30%;
+    background:
+      radial-gradient(30% 40% at 84% 30%, rgba(255,206,150,.26), transparent 70%),
+      radial-gradient(44% 60% at 24% 62%, rgba(255,186,128,.07), transparent 72%),
+      repeating-linear-gradient(91deg, rgba(255,255,255,.014) 0 2px, transparent 2px 6px),
+      linear-gradient(96deg, #221913 0%, #34271e 34%, #4a3527 72%, #563d2b 100%);}
+  .wall.left{left:0; width:24%; top:0; bottom:24%;
+    background:linear-gradient(90deg,#150e0a 0%,#1d130e 58%,#281b14 100%);
+    clip-path:polygon(0 5%,100% 11%,100% 76%,0 88%);
+    box-shadow:26px 0 60px rgba(0,0,0,.32);}
+  .wall.back::after{content:""; position:absolute; left:0; top:0; bottom:0; width:1px; background:rgba(230,196,154,.10);}
+  .floor{position:absolute; left:0; right:0; top:70%; bottom:0;
+    background:
+      radial-gradient(46% 96% at 82% 0%, rgba(255,178,114,.30), transparent 62%),
+      radial-gradient(40% 88% at 24% 0%, rgba(231,181,124,.14), transparent 60%),
+      radial-gradient(70% 42% at 50% 0%, rgba(255,200,150,.10), transparent 74%),
+      repeating-linear-gradient(90deg, rgba(0,0,0,.10) 0 1px, transparent 1px 96px),
+      linear-gradient(180deg,#2c2018 0%,#221812 46%,#140e0b 100%);}
+  /* 地面两端压暗：否则整条地板会变成一条发灰的横带 */
+  .floor::after{content:""; position:absolute; inset:0;
+    background:linear-gradient(90deg, rgba(0,0,0,.40) 0%, rgba(0,0,0,.06) 18%, transparent 42%, transparent 76%, rgba(0,0,0,.34) 100%);}
+  .skywall{position:absolute; left:0; right:0; top:0; height:7%; background:#201711;}
+  /* 墙脚一圈环境遮蔽。没有它，墙与地的接缝会变成一条硬边，房间立刻变成平面插画。 */
+  .skirting{position:absolute; left:0; right:0; top:calc(70% - 22px); height:22px;
+    background:linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,.22) 58%, rgba(0,0,0,.46) 100%);
+    pointer-events:none;}
+  .skirting::after{content:""; position:absolute; left:16%; right:0; bottom:0; height:1px;
+    background:rgba(0,0,0,.55);}
+  /* 窗光落在地上的一小片。用柔光而不是梯形——梯形会变成一块玻璃板。 */
+  .windowcast{position:absolute; right:0%; top:56%; width:52%; height:42%;
+    background:radial-gradient(58% 62% at 62% 30%, rgba(255,190,130,.26), rgba(255,168,110,.10) 52%, transparent 78%);
+    filter:blur(34px); pointer-events:none;}
+  /* 唯一暖光源：落在小人脚下的光池。别的都是它的余晖。
+     池子必须留在 70% 以下的地面上——一旦漫到墙上，整个房间会变成一团雾。 */
+  .lightpool{position:absolute; left:5%; top:63%; width:32%; height:22%;
+    background:
+      radial-gradient(44% 50% at 44% 34%, rgba(255,210,158,.46), rgba(231,181,124,.16) 48%, transparent 76%);
+    filter:blur(14px); transition:opacity .7s ease;}
+  /* 窗的冷光只负责勾边，亮度不超过光池的一半 */
+  .windowpool{position:absolute; right:0%; top:52%; width:44%; height:42%;
+    background:radial-gradient(ellipse at 56% 30%, rgba(255,196,140,.16), transparent 66%); filter:blur(18px);}
+
+  /* 落地灯：左侧那块本来是死黑，加一盏灯，暖光池才有出处。
+     灯罩用上下两个圆角的梯形，比纯矩形更像布罩 */
+  .lamp{position:absolute; left:1.8%; bottom:26%; width:clamp(42px,4.3vw,62px); height:clamp(150px,14.6vw,212px); pointer-events:none;}
+  /* 灯罩后的光晕：单独一层，比 box-shadow 更容易控制衰减 */
+  .lamp .halo{position:absolute; left:-40px; right:-40px; top:-46px; height:190px;
+    background:radial-gradient(50% 50% at 50% 34%, rgba(255,196,130,.28), rgba(255,180,110,.10) 52%, transparent 76%);}
+  .lamp .shade{position:absolute; left:4px; right:4px; top:0; height:40px;
+    clip-path:polygon(20% 0,80% 0,100% 100%,0 100%);
+    background:linear-gradient(180deg,#FFE2B8 0%,#EFC08A 48%,#C88F58 100%);
+    filter:drop-shadow(0 0 26px rgba(255,196,130,.55));}
+  .lamp .pole{position:absolute; left:50%; top:40px; width:2px; height:calc(100% - 54px);
+    margin-left:-1px; background:linear-gradient(180deg,#5a422f,#2a1c13);}
+  .lamp .base{position:absolute; left:50%; bottom:0; width:52px; height:7px; margin-left:-26px;
+    border-radius:50%; background:#2e2016; box-shadow:0 6px 16px rgba(0,0,0,.5);}
+  /* 地毯：只是一圈更暖的地面，不画图案，免得抢纸片 */
+  .rug{position:absolute; left:14%; bottom:20%; width:26%; height:9%;
+    border-radius:50%; pointer-events:none;
+    background:radial-gradient(ellipse at 50% 50%, rgba(255,206,150,.12), rgba(255,186,128,.05) 58%, transparent 76%);}
+  .figure-halo{position:absolute; left:9%; bottom:18%; width:32%; height:34%;
+    background:radial-gradient(ellipse at 40% 70%, rgba(255,206,150,.24), transparent 64%); pointer-events:none;}
+
+  .window{position:absolute; right:9%; top:15%; width:min(220px,20vw); height:min(290px,42vh); background:#2a1d2a; cursor:pointer; overflow:hidden; border:0.5px solid rgba(255,214,170,.30); box-shadow:0 0 70px rgba(255,180,120,.22), inset 0 0 40px rgba(255,190,130,.16); transition:box-shadow .5s ease, transform .55s cubic-bezier(.4,0,.2,1), opacity .45s ease;}
+  .window:hover{box-shadow:0 0 96px rgba(255,196,140,.34), inset 0 0 40px rgba(255,196,140,.20);}
+  .window.lit{box-shadow:0 0 110px rgba(255,206,150,.34), inset 0 0 50px rgba(255,206,150,.18);}
+  .window.expand{transform:scale(9); opacity:0;}
+  /* 黄昏：上紫、中橘、下金。窗里比屋里亮两档，眼睛会先落到这里 */
+  .nightsky{position:absolute; inset:0;
+    background:linear-gradient(180deg,#4b3f63 0%,#7d5163 28%,#b96a58 54%,#e0905f 76%,#f8c98e 100%);}
+  .nightsky i{position:absolute; width:1px; height:1px; border-radius:50%; background:#FFF3DC; opacity:.30;}
+  .nightsky i.new{width:3px; height:3px; background:#F0D9B4; box-shadow:0 0 10px rgba(232,201,160,.9); animation:starIn .9s ease;}
+  @keyframes starIn{from{transform:scale(3); opacity:0;} to{transform:scale(1); opacity:1;}}
+  /* 窗里那枚不再是月亮，是还没落尽的太阳 */
+  .moon{position:absolute; right:20%; top:58%; width:26px; height:26px; border-radius:50%;
+    background:radial-gradient(circle at 42% 38%, #FFF6E0, #FFD79A 70%, #F7BC7C 100%);
+    opacity:.95; box-shadow:0 0 26px rgba(255,220,170,.85), 0 0 70px rgba(255,190,130,.45);}
+  .mv{position:absolute; left:50%; top:0; bottom:0; width:3px; margin-left:-1.5px; background:rgba(38,24,18,.82);}
+  .mh{position:absolute; top:46%; left:0; right:0; height:3px; background:rgba(38,24,18,.82);}
+  .sill{position:absolute; left:-6%; right:-6%; bottom:-8px; height:8px;
+    background:linear-gradient(180deg,#4a3527,#33241b);}
+  .wcap{position:absolute; left:0; right:0; bottom:-30px; text-align:center; font-family:var(--mono); font-size:9.5px; color:rgba(250,242,232,.46);}
+
+  .door{position:absolute; left:6%; top:34%; width:9%; height:36%;
+    background:linear-gradient(180deg,#33241a,#1e1410);
+    border:0.5px solid rgba(255,214,170,.20);
+    box-shadow:inset 0 0 40px rgba(0,0,0,.42), 0 0 24px rgba(255,196,140,.07); cursor:pointer;
+    transition:box-shadow .45s ease, background .45s ease;}
+  .door:hover{background:linear-gradient(180deg,#3f2d20,#261a13);
+    box-shadow:inset 0 0 40px rgba(0,0,0,.38), 0 0 40px rgba(255,200,150,.24);}
+  .door::after{content:""; position:absolute; right:7px; top:52%; width:3px; height:3px; border-radius:50%;
+    background:rgba(255,214,170,.62); box-shadow:0 0 9px rgba(255,190,130,.7);}
+
+  .figure-wrap{position:absolute; left:20%; bottom:26%; width:108px; height:132px; cursor:pointer;}
+  .figure-wrap svg{width:100%; height:100%; overflow:visible; filter:drop-shadow(0 0 22px rgba(230,196,154,.22));}
+  .breath{animation:breathe 6.5s ease-in-out infinite; transform-origin:50% 86%;}
+  @keyframes breathe{0%,100%{transform:translateY(0) scaleY(1);} 50%{transform:translateY(-1.5px) scaleY(1.012);}}
+  .glowring{opacity:.28; transition:opacity .4s ease;}
+  .figure-wrap:hover .glowring{opacity:.6;}
+  .figure-wrap.alert .glowring{opacity:.7; animation:pulsering 2.8s ease-in-out infinite;}
+  @keyframes pulsering{0%,100%{opacity:.34;} 50%{opacity:.8;}}
+
+  /* 只有一句主文案。第二行降两级：字号、亮度、并延后 450ms 出现，
+     让眼睛先落到"它在这儿等你"，再读到怎么开始。 */
+  .waiting{position:absolute; left:35%; bottom:30%; width:clamp(190px,24vw,250px); font-family:var(--serif);
+    font-size:18px; color:rgba(252,245,236,.96); letter-spacing:.06em; line-height:1.7;
+    transition:opacity .6s ease;}
+  .waiting span{display:block; margin-top:11px; font-family:var(--sans); font-size:12.5px;
+    color:rgba(252,245,236,.62); letter-spacing:.02em; line-height:1.9; opacity:0;
+    animation:subIn .9s ease .45s forwards;}
+  /* 边界说明比"怎么开始"再低一级：这个品类里，先把"它不做什么"说清楚，人才敢说真话。 */
+  .waiting .boundary{margin-top:6px; font-size:11.5px; color:rgba(252,245,236,.44);}
+  @keyframes subIn{to{opacity:1;}}
+  .waiting.hidden{opacity:0;}
+
+  /* 五颗石子保留——它是这个产品最好的一处隐喻。但把"第几步"写成字，
+     石子只负责氛围，不负责传达信息。 */
+  .stones{position:absolute; left:21.5%; bottom:23%; display:flex; gap:9px; align-items:flex-end;}
+  .stones span{width:11px; height:6px; border-radius:50%; background:rgba(252,245,236,.18);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.06); transition:background .5s ease, box-shadow .5s ease;}
+  .stones span.on{background:var(--glow); box-shadow:0 0 14px rgba(230,196,154,.55);}
+  .stones .cap{position:absolute; left:0; top:13px; font-family:var(--mono); font-size:10px;
+    letter-spacing:.1em; color:rgba(252,245,236,.60); white-space:nowrap;}
+
+  .slip{position:absolute; right:5%; bottom:5%; width:min(460px,52vw); background:var(--paper); color:var(--ink); padding:20px 24px 16px; border-radius:2px; box-shadow:0 26px 70px rgba(24,10,4,.42); font-family:var(--serif); transition:opacity .5s ease, transform .5s cubic-bezier(.4,0,.2,1);}
+  .slip.hidden{opacity:0; transform:translateY(26px); pointer-events:none;}
+
+  /* 转介纸：安全暂停时这张纸不再是"它问你答"，而是一张可以带走的清单。
+     输入行整条撤掉——不是变灰留在原地（docs/03-设计/04-界面与交互 §4：「没有输入行」）。 */
+  .slip.is-referral{background:#F1E7DA; box-shadow:0 20px 54px rgba(24,10,4,.34),
+    inset 0 0 0 .5px rgba(169,103,58,.18);}
+  .slip.is-referral .line,
+  .slip.is-referral .opts,
+  .slip.is-referral .mood,
+  .slip.is-referral .hint{display:none !important;}
+  .slip.is-referral .q{font-size:14.5px; color:rgba(36,31,26,.86);}
+
+  /* 出路：结束态与暂停态都在这张纸底部给一个明确的下一步。
+     没有它，走完五步或触发暂停的人只能盯着一个灰掉的输入框。 */
+  .restart{display:none; margin-top:12px; padding-top:12px;
+    border-top:.5px solid rgba(36,31,26,.14); align-items:center; gap:14px; flex-wrap:wrap;}
+  .restart.on{display:flex;}
+  .restart button{background:none; border:.5px solid rgba(36,31,26,.28); border-radius:2px;
+    padding:7px 14px; font-family:var(--sans); font-size:12px; color:rgba(36,31,26,.78); cursor:pointer;}
+  .restart button:hover{border-color:var(--ink); color:var(--ink);}
+  .restart button.primary{background:var(--ink); color:var(--paper); border-color:var(--ink);}
+  .restart .tip{font-family:var(--sans); font-size:11px; color:rgba(36,31,26,.45); line-height:1.6;}
+
+  /* 想停下的时候随时能停：门通向门外，但"结束这一轮"是另一件事 */
+  .slip .endround{display:none; margin-top:10px; background:none; border:0; padding:0;
+    font-family:var(--sans); font-size:11px; color:rgba(36,31,26,.40); cursor:pointer;
+    border-bottom:.5px solid rgba(36,31,26,.18);}
+  .slip .endround:hover{color:rgba(36,31,26,.72);}
+  .slip .endround.on{display:inline-block;}
+
+  /* 等模型的时候房间不能什么都没有：CPU 上一轮 30-60 秒，静默等于"它坏了" */
+  .thinking{position:absolute; left:50%; bottom:47%; transform:translateX(-50%);
+    font-family:var(--sans); font-size:11.5px; letter-spacing:.08em; color:rgba(247,239,228,.62);
+    opacity:0; transition:opacity .4s ease; pointer-events:none; z-index:6; white-space:nowrap;}
+  .thinking.on{opacity:1;}
+  .thinking i{display:inline-block; width:3px; height:3px; margin-left:4px; border-radius:50%;
+    background:currentColor; vertical-align:middle; animation:think 1.2s ease-in-out infinite;}
+  .thinking i:nth-of-type(2){animation-delay:.16s;}
+  .thinking i:nth-of-type(3){animation-delay:.32s;}
+  @keyframes think{0%,60%,100%{opacity:.18;}30%{opacity:1;}}
+
+  /* 等的时候要能看出一件事：它还在动，我已经等了多久，以及我可以不等。
+     三样都缺，30 秒的静默就会被读成"它坏了"——而这时人往往正说到难受的地方。 */
+  .think-cancel{margin-left:12px; padding:3px 9px; border:1px solid rgba(247,239,228,.28);
+    background:transparent; color:rgba(247,239,228,.72); border-radius:11px;
+    font-family:var(--sans); font-size:10.5px; letter-spacing:.04em; cursor:pointer;
+    pointer-events:auto; transition:border-color .2s ease, color .2s ease;}
+  .think-cancel:hover{border-color:rgba(247,239,228,.5); color:rgba(247,239,228,.92);}
+  .think-cancel:focus-visible{outline:2px solid var(--glow); outline-offset:2px;}
+  .slip .meta{font-family:var(--sans); font-size:10px; letter-spacing:.08em; color:rgba(36,31,26,.45); margin-bottom:9px;}
+  .slip .q{font-size:15.5px; line-height:1.9; margin-bottom:14px;}
+  .slip .q sup{font-family:var(--mono); font-size:9px; color:#A9673A; margin-left:2px;}
+  .slip .opts{display:flex; gap:18px; font-family:var(--sans); font-size:12.5px; margin-bottom:14px; flex-wrap:wrap;}
+  .slip .opts button{background:none; border:none; padding:0 0 2px; color:rgba(36,31,26,.62); border-bottom:0.5px solid rgba(36,31,26,.25); cursor:pointer; font-family:var(--sans); font-size:12.5px;}
+  .slip .opts button:hover{color:var(--ink); border-bottom-color:#A9673A;}
+  .slip .line{display:flex; gap:12px; align-items:center; border-top:0.5px solid rgba(36,31,26,.14); padding-top:12px;}
+  .slip .field{flex:1; font-size:13px; color:rgba(36,31,26,.40); font-family:var(--sans);}
+  .slip .send{background:var(--ink); color:var(--paper); border:none; border-radius:2px; padding:8px 18px; font-size:12px; font-family:var(--sans); cursor:pointer;}
+
+  .flying{position:fixed; width:34px; height:24px; z-index:60; pointer-events:none; background:var(--paper); border-radius:1px; box-shadow:0 0 24px rgba(232,201,160,.70);}
+
+  .toast{position:absolute; left:50%; bottom:13%; transform:translateX(-50%); font-family:var(--serif); font-size:13px; color:rgba(237,232,222,.55); opacity:0; transition:opacity .8s ease; pointer-events:none;}
+  .toast.show{opacity:1;}
+
+  .vignette{position:absolute; inset:0; pointer-events:none;
+    box-shadow:inset 0 0 210px 30px rgba(26,14,9,.30), inset 0 -70px 120px -50px rgba(0,0,0,.34);}
+
+  #outside{background:#0B0A10;}
+  .stars{position:absolute; inset:0; pointer-events:none;}
+  .stars i{position:absolute; width:1.5px; height:1.5px; border-radius:50%; background:#EDE8DE; opacity:.3;}
+  svg.threads{position:absolute; inset:0; width:100%; height:100%; pointer-events:none;}
+  svg.threads path{fill:none; stroke:rgba(232,201,160,.16); stroke-width:1;}
+
+  .outside-head{position:absolute; left:8%; top:8%;}
+  .outside-head h1{font-family:var(--serif); font-size:15px; font-weight:500; color:rgba(237,232,222,.72); letter-spacing:.06em;}
+  .outside-head p{font-family:var(--mono); font-size:9.5px; color:rgba(237,232,222,.30); margin-top:7px; letter-spacing:.08em;}
+
+  .bubble{position:absolute; border-radius:50%; cursor:pointer; display:flex; align-items:center; justify-content:center; transform:translate(-50%,-50%); transition:filter .3s ease; animation:float 9s ease-in-out infinite;}
+  .bubble::before{content:""; position:absolute; inset:0; border-radius:50%; background:radial-gradient(circle at 38% 32%, rgba(232,201,160,.52), rgba(232,201,160,.14) 62%, transparent 74%);}
+  .bubble::after{content:""; position:absolute; inset:0; border-radius:50%; border:0.5px solid rgba(232,201,160,.50); box-shadow:0 0 44px rgba(232,201,160,.20), inset 0 0 30px rgba(232,201,160,.12);}
+  .bubble:hover{filter:brightness(1.45);}
+  .bubble.live::after{border-color:rgba(232,201,160,.60); animation:pulsering 3.6s ease-in-out infinite;}
+  .bubble .inner{width:32%; height:32%; border-radius:50%; background:radial-gradient(circle, rgba(232,201,160,.55), transparent 70%); opacity:.6;}
+  .bubble .lbl{position:absolute; top:calc(100% + 11px); left:50%; transform:translateX(-50%); font-family:var(--serif); font-size:12.5px; color:rgba(237,232,222,.70); white-space:nowrap;}
+  .bubble .age{position:absolute; top:calc(100% + 29px); left:50%; transform:translateX(-50%); font-family:var(--mono); font-size:9.5px; color:rgba(237,232,222,.32); white-space:nowrap;}
+  .bubble.empty::before{background:radial-gradient(circle at 50% 50%, rgba(232,201,160,.04), transparent 70%);}
+  .bubble.empty::after{border-style:dashed; border-color:rgba(232,201,160,.18); box-shadow:none;}
+  /* 气泡改成 <button>：它本来就是一个"可以按下去的东西"，
+     用 div 的代价是键盘用户与读屏用户都碰不到它。这里把默认外观清掉。 */
+  .bubble{border:0; background:none; padding:0; font:inherit; color:inherit; text-align:center;}
+  .bubble:focus-visible{outline:1px solid rgba(232,201,160,.9); outline-offset:6px; border-radius:50%;}
+
+  /* 列表模式：不接受"星图/气泡"这套隐喻的人，以及读屏，都走这里。
+     与气泡共用同一份 S.rows，不是第二套数据（docs/03-设计/04-界面与交互 §7）。 */
+  .wlist-toggle{position:absolute; right:26px; top:24px; z-index:12;
+    background:rgba(10,18,32,.45); border:0.5px solid rgba(247,239,228,.28); border-radius:2px;
+    padding:6px 12px; font-family:var(--sans); font-size:11.5px; color:rgba(247,239,228,.72); cursor:pointer;}
+  .wlist-toggle:hover{border-color:rgba(247,239,228,.6); color:#fff6e8;}
+  .wlist{position:absolute; inset:0; z-index:30; padding:54px 22px 22px;
+    background:rgba(8,12,20,.90); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px);
+    overflow-y:auto;}
+  .wlist[hidden]{display:none;}
+  .wlist h2{font-family:var(--serif); font-weight:400; font-size:14px; letter-spacing:.1em;
+    color:rgba(247,239,228,.66); max-width:560px; margin:0 auto 14px;}
+  .wlist ul{list-style:none; max-width:560px; margin:0 auto;}
+  .wlist li + li{margin-top:2px;}
+  .wlist button{display:block; width:100%; text-align:left; background:none; border:0;
+    border-bottom:0.5px solid rgba(247,239,228,.10); padding:11px 4px; cursor:pointer;
+    font-family:var(--sans); font-size:12.5px; color:rgba(247,239,228,.84);}
+  .wlist button:hover{color:#fff6e8; background:rgba(247,239,228,.04);}
+  .wlist .meta{display:block; margin-top:3px; font-family:var(--mono); font-size:10px;
+    color:rgba(247,239,228,.34);}
+  .wlist .wsearch{display:block; width:100%; max-width:560px; margin:0 auto 10px;
+    background:rgba(247,239,228,.06); border:0.5px solid rgba(247,239,228,.18); border-radius:2px;
+    padding:8px 10px; font-family:var(--sans); font-size:12.5px; color:#fff6e8;}
+  .wlist .wsearch::placeholder{color:rgba(247,239,228,.32);}
+  .wlist .wsearch:focus{outline:none; border-color:rgba(247,239,228,.45);}
+  .wlist .wempty{padding:16px 4px; font-family:var(--sans); font-size:12px;
+    color:rgba(247,239,228,.42);}
+  /* 注意选择器要比 `.wlist button` 更强，否则 width:100% 会把"收起"拉成整行 */
+  .wlist button.wlist-close{display:block; width:max-content; margin:18px auto 0;
+    background:none; border:0.5px solid rgba(247,239,228,.3);
+    border-radius:2px; padding:7px 16px; font-family:var(--sans); font-size:11.5px;
+    color:rgba(247,239,228,.7); cursor:pointer;}
+  .wlist button.wlist-close:hover{color:#fff6e8; background:none;}
+  @keyframes float{0%,100%{transform:translate(-50%,-50%) translateY(0);} 50%{transform:translate(-50%,-50%) translateY(-7px);}}
+
+  .backbtn{position:absolute; left:26px; top:24px; width:34px; height:34px; border-radius:50%; border:0.5px solid rgba(232,201,160,.20); background:rgba(12,11,16,.4); display:flex; align-items:center; justify-content:center; cursor:pointer; z-index:20; color:rgba(237,232,222,.6); font-size:13px; text-decoration:none; line-height:1;}
+  .reader-acts{display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;}
+  .linkbtn{padding:0; border:0; background:none; cursor:pointer; font-family:var(--sans);
+    font-size:11px; color:rgba(36,31,26,.42); text-decoration:underline; text-underline-offset:3px;}
+  .linkbtn:hover{color:rgba(36,31,26,.78);}
+  .linkbtn[hidden]{display:none;}
+  .shareurl{width:100%; margin-top:8px; padding:6px 8px; border:0.5px solid rgba(36,31,26,.16);
+    background:rgba(255,255,255,.5); font-family:var(--mono); font-size:10.5px; color:rgba(36,31,26,.7);}
+  .backbtn:hover{border-color:rgba(232,201,160,.5); color:var(--mist);}
+  .backbtn svg{width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.4; stroke-linecap:round; stroke-linejoin:round;}
+
+  /* 窗外：翻页与跨会话趋势。都不抢泡泡的注意力，只在底部各占一小块。 */
+  .morebtn{position:absolute; right:7%; bottom:9%; z-index:5; padding:7px 13px; cursor:pointer;
+    border:0.5px solid rgba(232,201,160,.22); border-radius:16px; background:rgba(12,11,16,.45);
+    font-family:var(--mono); font-size:9.5px; letter-spacing:.08em; color:rgba(237,232,222,.55);}
+  .morebtn:hover{border-color:rgba(232,201,160,.55); color:rgba(237,232,222,.86);}
+  .morebtn[hidden]{display:none;}
+
+  .trend{position:absolute; left:8%; bottom:8%; z-index:5; width:min(300px,58vw);
+    opacity:0; transition:opacity .7s ease; pointer-events:none;}
+  .trend.on{opacity:1;}
+  .trend .cap{display:flex; justify-content:space-between; gap:12px;
+    font-family:var(--mono); font-size:9.5px; letter-spacing:.08em; color:rgba(237,232,222,.34);}
+  .trend svg{display:block; width:100%; height:54px; margin-top:9px; overflow:visible;}
+  .trend svg .base{stroke:rgba(232,201,160,.12); stroke-width:1;}
+  .trend svg .line{fill:none; stroke:rgba(232,201,160,.55); stroke-width:1.2;}
+  .trend svg .dot{fill:#E8C9A0; opacity:.8;}
+
+  /* 账号入口：房间不贴标签，只用一个小点表示"这枚令牌已经是账号" */
+  .acctbtn{position:absolute; right:26px; top:24px; z-index:20; display:flex; align-items:center; gap:6px;
+    padding:0 11px; height:28px; border-radius:14px; border:0.5px solid rgba(232,201,160,.18);
+    background:rgba(12,11,16,.4); color:rgba(237,232,222,.50); font-family:var(--mono);
+    font-size:9.5px; letter-spacing:.08em; text-decoration:none;}
+  .acctbtn:hover{border-color:rgba(232,201,160,.5); color:var(--mist);}
+  .acctbtn.on{color:rgba(237,232,222,.74);}
+  .acctbtn.on::before{content:""; width:4px; height:4px; border-radius:50%; background:#E8C9A0; box-shadow:0 0 8px rgba(232,201,160,.7);}
+
+  .reader{position:absolute; inset:0; background:rgba(8,7,11,.72); display:flex; align-items:center; justify-content:center; opacity:0; pointer-events:none; transition:opacity .4s ease; z-index:30;}
+  .reader.open{opacity:1; pointer-events:auto;}
+  .reader-slip{width:min(440px,84vw); max-height:72vh; overflow-y:auto; background:var(--paper); color:var(--ink); padding:26px 28px 22px; border-radius:2px; box-shadow:0 30px 80px rgba(0,0,0,.6); font-family:var(--serif);}
+  .reader-slip .when{font-family:var(--mono); font-size:10px; color:rgba(36,31,26,.42); letter-spacing:.06em; margin-bottom:14px;}
+  .reader-slip .line-row{margin-bottom:13px; font-size:13.5px; line-height:1.85;}
+  .reader-slip .line-row.you{color:rgba(36,31,26,.72); padding-left:12px; border-left:0.5px solid rgba(36,31,26,.22);}
+  .reader-slip .cite{margin-top:16px; border-left:2px solid #A9673A; padding-left:11px; font-size:10.5px; line-height:1.7; color:rgba(36,31,26,.55);}
+  .reader-slip .close{margin-top:18px; font-family:var(--sans); font-size:12px; color:rgba(36,31,26,.5); cursor:pointer; border:none; background:none; border-bottom:0.5px solid rgba(36,31,26,.3); padding-bottom:2px;}
+
+  .slip .q{white-space:pre-wrap;}
+  .slip .line input{
+    /* min-width:0 是必须的：input 的默认 min-width 大约一屏 20 字符，
+       窄屏上会把「发/发送」挤出纸片外。 */
+    flex:1; min-width:0; border:none; background:none; outline:none;
+    font-family:var(--sans); font-size:13px; color:var(--ink);
+  }
+  .slip .line input::placeholder{color:rgba(36,31,26,.40);}
+  .slip .line.is-off{opacity:.45; pointer-events:none;}
+  .confirm{display:none; border-top:0.5px solid rgba(36,31,26,.14); margin-top:12px; padding-top:12px;}
+  .confirm.on{display:block;}
+  .confirm .txt{font-family:var(--sans); font-size:11.5px; color:rgba(36,31,26,.55); margin-bottom:9px; line-height:1.7;}
+  .confirm .btns{display:flex; gap:10px;}
+  .confirm button{
+    font-family:var(--sans); font-size:12px; cursor:pointer; border-radius:2px; padding:7px 14px;
+    border:0.5px solid rgba(36,31,26,.28); background:none; color:rgba(36,31,26,.72);
+  }
+  .confirm button.primary{background:var(--ink); color:var(--paper); border-color:var(--ink);}
+  .confirm button:disabled{opacity:.4; cursor:default;}
+
+  /* 窄屏：小人和文案会撞在一起，文案让开；窗子放大一点，不然只是个小方块 */
+  @media (max-width: 760px){
+    .waiting{left:47%; bottom:31%; width:min(190px,46vw); font-size:16px;}
+    .window{width:min(180px,32vw); height:min(240px,38vh);}
+    .stones{left:22%; bottom:22%;}
+
+    /* 纸片在手机上必须占满宽度。
+       原来固定 width:min(460px,52vw)——390px 的屏幕上只有 203px，
+       扣掉左右各 24px 内边距只剩 155px，装不下 麦克风 + 输入框 + 发送，
+       十一个情绪按钮也挤成一排看不清的方块。 */
+    .slip{left:12px; right:12px; bottom:12px; width:auto; padding:16px 16px 14px;
+      max-height:calc(100% - 24px); overflow-y:auto;}
+    .slip .q{font-size:14.5px; line-height:1.85;}
+    .slip .opts{gap:12px; margin-bottom:12px;}
+    .slip .line{gap:8px; padding-top:10px;}
+    .slip .send{padding:8px 12px; white-space:nowrap;}
+    .confirm .btns{flex-wrap:wrap;}
+    .confirm .txt{font-size:11px;}
+    .scale{gap:2px;}
+    .scale button{font-size:9px; height:26px;}
+    .mood .curve{display:none;}
+    .crisis .notice{height:88px;}
+    .thinking{bottom:auto; top:14%; font-size:11px;}
+    .restart{gap:10px;}
+    .restart button{padding:8px 14px;}
+  }
+
+  body.is-safety .lightpool, body.is-safety .figure-halo{opacity:.22;}
+  body.is-safety .window{filter:grayscale(.55) brightness(.82);}
+
+  /* 语音：只在浏览器里转文字，不录、不传、不留 */
+  .slip .line .mic{
+    width:30px; height:30px; flex:0 0 30px; border-radius:50%; cursor:pointer;
+    border:0.5px solid rgba(36,31,26,.26); background:none; color:rgba(36,31,26,.62);
+    display:flex; align-items:center; justify-content:center;
+  }
+  .slip .line .mic svg{width:15px; height:15px; fill:none; stroke:currentColor;
+    stroke-width:1.6; stroke-linecap:round;}
+  .slip .line .mic:hover{border-color:rgba(169,103,58,.6); color:var(--ink);}
+  .slip .line .mic.on{background:var(--ink); color:var(--paper); border-color:var(--ink); animation:pulse 1.4s ease-in-out infinite;}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.55}}
+
+  /* 偏差提示：只在这一轮出现，不写进记录、不带评判 */
+  .hint{display:none; margin-top:9px; font-family:var(--sans); font-size:11px; line-height:1.7; color:rgba(36,31,26,.52);}
+  .hint.on{display:block;}
+  .hint b{font-weight:500; color:rgba(36,31,26,.72);}
+
+  /* 情绪刻度 */
+  .mood{display:none; margin-top:12px; padding-top:10px; border-top:0.5px solid rgba(36,31,26,.10);}
+  .mood.on{display:block;}
+  .mood .cap{font-family:var(--sans); font-size:10.5px; color:rgba(36,31,26,.44); margin-bottom:7px;}
+  .scale{display:flex; gap:3px;}
+  .scale button{
+    flex:1; min-width:0; height:22px; cursor:pointer; border:0; border-radius:2px;
+    font-family:var(--mono); font-size:9.5px; color:rgba(36,31,26,.52);
+    background:rgba(36,31,26,.05);
+  }
+  .scale button:hover{background:rgba(36,31,26,.12);}
+  .scale button.on{background:var(--ink); color:var(--paper);}
+  .scale button.low{background:rgba(160,70,55,.16);}
+  .curve{display:block; width:100%; height:34px; margin-top:6px; opacity:.85;}
+
+  /* 危机卡片：暂停时才出现 */
+  .crisis{display:none; margin-top:12px; padding:13px 14px; border:0.5px solid rgba(150,70,55,.35); background:rgba(150,70,55,.05);}
+  .crisis.on{display:block;}
+  .crisis h4{font-family:var(--serif); font-size:13.5px; font-weight:400; color:var(--ink); margin-bottom:8px;}
+  .crisis .num{font-family:var(--mono); font-size:11.5px; line-height:1.9; color:rgba(36,31,26,.78); white-space:pre-wrap;}
+  /* 配了具体号码时，每一条都是可以直接按下去的 tel:。危机里不该还有"复制下来再拨"这一步。 */
+  .crisis .num .hrow{display:block;}
+  .crisis .num a{color:rgba(150,70,55,.95); text-decoration:underline; text-underline-offset:3px;}
+  .crisis .who{margin-top:9px; font-family:var(--sans); font-size:11.5px; color:rgba(36,31,26,.62); line-height:1.8;}
+  .crisis .who-acts{display:flex; gap:12px; align-items:center; margin-top:5px; font-size:11px;}
+  .crisis .who-acts a{color:rgba(150,70,55,.9); text-decoration:underline; text-underline-offset:3px;}
+  .crisis .who-acts span{color:rgba(36,31,26,.4); font-size:10.5px;}
+  .crisis .notice{
+    width:100%; height:76px; margin-top:9px; padding:8px; resize:none; display:none;
+    border:0.5px solid rgba(36,31,26,.18); background:rgba(255,255,255,.45);
+    font-family:var(--serif); font-size:11px; line-height:1.7; color:rgba(36,31,26,.75);
+  }
+  .crisis .notice.on{display:block;}
+  .crisis .btns{display:flex; gap:8px; margin-top:9px; flex-wrap:wrap;}
+  .crisis .btns button{
+    font-family:var(--sans); font-size:11.5px; cursor:pointer; padding:6px 11px; border-radius:2px;
+    border:0.5px solid rgba(36,31,26,.26); background:none; color:rgba(36,31,26,.7);
+  }
+  .crisis .btns button.primary{background:var(--ink); color:var(--paper); border-color:var(--ink);}
+  .crisis .form{display:none; margin-top:10px; gap:6px; flex-wrap:wrap;}
+  .crisis .form.on{display:flex;}
+  .crisis .form input{
+    flex:1; min-width:80px; padding:6px 8px; font-family:var(--sans); font-size:11.5px;
+    border:0.5px solid rgba(36,31,26,.2); background:rgba(255,255,255,.45); color:var(--ink); outline:none;
+  }
+  .crisis .form input::placeholder{color:rgba(36,31,26,.35);}
+  /* 状态字不再常驻画面：连上了就当它不存在，断线才出现。 */
+  .conn{position:absolute; left:26px; bottom:24px; font-family:var(--mono); font-size:9.5px;
+    color:rgba(237,232,222,.30); letter-spacing:.06em; opacity:0; pointer-events:none;
+    transition:opacity .3s ease;}
+  .conn.bad{opacity:1; color:#C4675C;}
+
+  /* ---------- 门外：没有步骤的直接对聊 ----------
+     画面是"蓝调时刻"而不是深夜：天顶仍暗，近地平线转冷青，最后一格是月出前的暖光。
+     层次靠换色号做（远山偏蓝、近山压深），不靠半透明叠黑——叠黑会脏，
+     这是山水式分层的通用做法，和 clip-path 折线的点位配合使用。 */
+  #world{
+    /* 极光与雾用了负的 left/right 来消除接缝，必须裁掉，否则页面会横向溢出 */
+    overflow:hidden;
+    background:
+      radial-gradient(120% 74% at 50% 104%, rgba(255,196,138,.20), rgba(255,196,138,.05) 30%, transparent 58%),
+      linear-gradient(180deg,
+        #05080f 0%, #081228 14%, #0e2038 30%, #143350 46%,
+        #1a4a60 60%, #22566a 72%, #31505a 82%, #464543 90%, #4e463c 96%, #443c33 100%);
+  }
+
+  /* 极光：两条稀薄的带状光，只动 transform（不动 filter），避免整屏重绘 */
+  .waurora{position:absolute; left:-12%; right:-12%; top:-10%; height:68%;
+    pointer-events:none; filter:blur(34px); opacity:.66; will-change:transform;}
+  .waurora.a{
+    background:
+      radial-gradient(56% 44% at 24% 42%, rgba(64,206,178,.40), transparent 66%),
+      radial-gradient(48% 38% at 60% 30%, rgba(96,126,224,.32), transparent 70%),
+      radial-gradient(42% 38% at 84% 46%, rgba(152,104,216,.26), transparent 72%);
+    animation:auroraA 38s ease-in-out infinite alternate;}
+  .waurora.b{top:0; height:50%; opacity:.30; filter:blur(50px);
+    background:
+      radial-gradient(50% 40% at 44% 62%, rgba(104,208,192,.30), transparent 70%),
+      radial-gradient(44% 36% at 78% 42%, rgba(126,100,206,.24), transparent 72%);
+    animation:auroraB 52s ease-in-out infinite alternate;}
+  @keyframes auroraA{
+    from{transform:translate3d(-3%,0,0) skewY(-1.6deg);}
+    to{transform:translate3d(4%,-2%,0) skewY(1.4deg);}}
+  @keyframes auroraB{
+    from{transform:translate3d(3%,1%,0) skewY(1deg);}
+    to{transform:translate3d(-4%,-1%,0) skewY(-1.2deg);}}
+
+  .wstars{position:absolute; inset:0; pointer-events:none;}
+  .wstars i{position:absolute; border-radius:50%; background:#F2EEE4;
+    box-shadow:0 0 6px rgba(226,238,255,.55); animation:twinkle 6s ease-in-out infinite;}
+
+  /* 月亮：本体 + 两圈晕。晕用径向渐变而不是 box-shadow，边缘更干净 */
+  .wmoon{position:absolute; right:15%; top:13%; width:76px; height:76px; border-radius:50%;
+    pointer-events:none;
+    background:radial-gradient(circle at 38% 32%, #fffdf6 0%, #f7ebd2 46%, #e6d0aa 76%, #cfb083 100%);
+    box-shadow:0 0 26px 6px rgba(255,241,214,.42),
+               0 0 90px 34px rgba(255,224,175,.20),
+               0 0 200px 90px rgba(255,206,150,.10);}
+  .wmoon::after{content:""; position:absolute; inset:0; border-radius:50%;
+    background:
+      radial-gradient(26% 20% at 62% 34%, rgba(206,182,146,.32), transparent 70%),
+      radial-gradient(18% 16% at 38% 62%, rgba(206,182,146,.26), transparent 70%),
+      radial-gradient(12% 12% at 54% 74%, rgba(206,182,146,.20), transparent 70%);}
+
+  /* 三层山：远山最亮最蓝，近山压到近黑，中间一层过渡。百分比单位，缩放不变形 */
+  .wfar, .wmid, .wnear{position:absolute; left:-2%; right:-2%; pointer-events:none;}
+  .wfar{bottom:23%; height:32%; background:linear-gradient(180deg,#4c7089,#35566f);
+    clip-path:polygon(0 100%,0 74%,9% 58%,17% 66%,26% 44%,34% 58%,43% 40%,52% 60%,
+      61% 48%,70% 66%,79% 50%,88% 62%,96% 54%,100% 60%,100% 100%);}
+  .wmid{bottom:13%; height:29%; background:linear-gradient(180deg,#284a63,#1a3247);
+    clip-path:polygon(0 100%,0 78%,7% 62%,15% 74%,24% 52%,33% 70%,42% 56%,52% 76%,
+      62% 60%,71% 74%,80% 58%,89% 72%,97% 64%,100% 70%,100% 100%);}
+  .wnear{bottom:0; height:31%; background:linear-gradient(180deg,#0d1b2b,#060d18 72%);
+    clip-path:polygon(0 100%,0 86%,10% 70%,19% 82%,29% 64%,39% 80%,49% 68%,59% 84%,
+      69% 72%,79% 86%,89% 74%,100% 84%,100% 100%);}
+
+  /* 地平线上的一线余晖：一条细的暖光，不是一整块色带——
+     色带会变成"沙滩"，一条线才像远处的城镇或还没落尽的太阳。 */
+  /* 谷底压暗：没有这一层，山与山之间的天光会连成一条灰带，像铺了一块板 */
+  .wground{position:absolute; left:0; right:0; bottom:0; height:38%; pointer-events:none;
+    background:linear-gradient(180deg, rgba(9,18,30,0) 0%, rgba(8,16,27,.55) 42%, rgba(4,9,16,.92) 100%);}
+  .whaze{position:absolute; left:0; right:0; bottom:26%; height:7%; pointer-events:none;
+    background:radial-gradient(72% 62% at 50% 54%, rgba(255,198,142,.20), transparent 76%);}
+
+  /* 两层雾：一层贴着山脚，一层飘在半山。缓慢平移，只做线性渐变 */
+  .wfog{position:absolute; left:-8%; right:-8%; pointer-events:none;}
+  .wfog.a{bottom:13%; height:20%;
+    background:radial-gradient(62% 54% at 46% 52%, rgba(206,224,236,.22), transparent 74%);
+    animation:fogA 64s linear infinite alternate;}
+  .wfog.b{bottom:24%; height:14%; opacity:.75;
+    background:radial-gradient(58% 50% at 62% 50%, rgba(180,206,226,.16), transparent 76%);
+    animation:fogB 88s linear infinite alternate;}
+  @keyframes fogA{from{transform:translateX(-3%);} to{transform:translateX(3%);}}
+  @keyframes fogB{from{transform:translateX(2.5%);} to{transform:translateX(-2.5%);}}
+
+  /* 萤火：地面附近的小暖点，不用图片 */
+  .wfire{position:absolute; inset:0; pointer-events:none;}
+  .wfire i{position:absolute; width:3px; height:3px; border-radius:50%;
+    background:#FFE2AE; box-shadow:0 0 8px 2px rgba(255,214,150,.55);
+    animation:drift 14s ease-in-out infinite;}
+  @keyframes drift{
+    0%,100%{transform:translate3d(0,0,0); opacity:.0;}
+    16%{opacity:.85;}
+    50%{transform:translate3d(14px,-22px,0); opacity:.55;}
+    82%{opacity:.75;}
+  }
+  @keyframes twinkle{0%,100%{opacity:.30;} 50%{opacity:.95;}}
+
+  /* 对话区后面的一层薄纱：让文字从山水里"浮起来"，而不是压在山脊上 */
+  /* 月光落在山脊上：只加在右上，画面立刻有方向感，不再像一张平铺的渐变 */
+  .wmooncast{position:absolute; right:-6%; top:2%; width:62%; height:78%; pointer-events:none;
+    background:radial-gradient(48% 46% at 74% 34%, rgba(255,228,186,.13), rgba(255,214,160,.05) 54%, transparent 76%);
+    mix-blend-mode:screen;}
+  /* 轻暗角：把视线收到中间。半径给大，才不会又把画面压回黑夜 */
+  .wvig{position:absolute; inset:0; pointer-events:none;
+    box-shadow:inset 0 0 300px 0 rgba(3,7,14,.20);}
+  .wveil{position:absolute; left:50%; top:8%; bottom:78px; transform:translateX(-50%);
+    width:min(780px,96vw); pointer-events:none;
+    background:radial-gradient(58% 56% at 50% 52%, rgba(4,10,20,.52), rgba(4,10,20,.24) 56%, transparent 78%);}
+
+  .whead{position:absolute; left:8%; top:8%; z-index:5;}
+  .whead h1{font-family:var(--serif); font-size:15px; font-weight:500; color:rgba(245,238,226,.86);
+    letter-spacing:.06em; text-shadow:0 1px 14px rgba(2,6,14,.7);}
+  .whead p{font-family:var(--mono); font-size:9.5px; color:rgba(238,232,222,.46); margin-top:7px;
+    letter-spacing:.08em; text-shadow:0 1px 12px rgba(2,6,14,.7);}
+
+  .wback{position:absolute; left:26px; top:24px; z-index:20; display:flex; align-items:center; gap:6px;
+    font-family:var(--mono); font-size:10px; letter-spacing:.08em; color:rgba(240,234,224,.58);
+    text-shadow:0 1px 12px rgba(2,6,14,.8); cursor:pointer; text-decoration:none;}
+  .wback:hover{color:rgba(255,250,240,.94);}
+  .wlog{position:absolute; left:50%; top:17%; bottom:104px; transform:translateX(-50%);
+    width:min(620px,86vw); overflow-y:auto; display:flex; flex-direction:column; justify-content:flex-end; gap:15px;
+    padding:6px 2px 20px; scrollbar-width:thin;
+    -webkit-mask-image:linear-gradient(180deg, transparent 0, #000 22px, #000 calc(100% - 26px), transparent);
+    mask-image:linear-gradient(180deg, transparent 0, #000 22px, #000 calc(100% - 26px), transparent);}
+  .wlog::-webkit-scrollbar{width:5px;}
+  .wlog::-webkit-scrollbar-thumb{background:rgba(232,201,160,.14); border-radius:3px;}
+  .wmsg{max-width:84%; font-size:13.5px; line-height:1.9; white-space:pre-wrap; word-break:break-word;
+    animation:wfade .45s ease both;}
+  .wmsg.her{align-self:flex-start; font-family:var(--serif); font-size:14.5px; line-height:1.95;
+    color:rgba(248,243,233,.95); text-shadow:0 1px 16px rgba(3,8,16,.75);}
+  .wmsg.me{align-self:flex-end; font-family:var(--sans); color:rgba(255,250,240,.97);
+    padding:8px 13px; border-radius:10px 10px 2px 10px;
+    background:linear-gradient(180deg, rgba(255,226,178,.22), rgba(255,206,150,.13));
+    border:0.5px solid rgba(255,226,178,.32);
+    box-shadow:0 10px 26px -16px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.10);}
+  .wmsg.pending{opacity:.38;}
+  @keyframes wfade{from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:none;}}
+  .wbar{position:absolute; left:50%; bottom:30px; transform:translateX(-50%);
+    width:min(620px,86vw); display:flex; gap:8px; z-index:6;}
+  .wbar input{flex:1; min-width:0; padding:11px 14px; border-radius:3px;
+    border:0.5px solid rgba(255,226,178,.30); background:rgba(10,18,32,.50);
+    -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+    color:var(--mist); font-family:var(--sans); font-size:13px; outline:none;
+    box-shadow:0 14px 34px -22px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.07);}
+  .wbar input:focus{border-color:rgba(255,226,178,.64); background:rgba(10,18,32,.74);}
+  .wbar input::placeholder{color:rgba(237,232,222,.34);}
+  .wbar button{padding:0 22px; border-radius:3px; cursor:pointer; font-family:var(--sans); font-size:12.5px;
+    border:1px solid rgba(255,232,196,.5); color:#2a1f12;
+    background:linear-gradient(180deg,#ffe3b6,#eabf8b);
+    box-shadow:0 12px 28px -16px rgba(255,206,150,.75);}
+  .wbar button:hover{filter:brightness(1.06);}
+  .wbar button:disabled{opacity:.4; cursor:default;}
+  .wbar .wmic{flex:0 0 42px; width:42px; padding:0; height:42px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    border:0.5px solid rgba(255,226,178,.34); background:rgba(10,18,32,.50);
+    -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+    color:rgba(255,240,220,.82); box-shadow:0 12px 28px -20px rgba(0,0,0,.8);}
+  .wbar .wmic svg{width:17px; height:17px; fill:none; stroke:currentColor;
+    stroke-width:1.6; stroke-linecap:round;}
+  .wbar .wmic:hover{border-color:rgba(255,226,178,.66); color:#fff6e8;}
+  .wbar .wmic.on{background:linear-gradient(180deg,#ffe3b6,#eabf8b); border-color:rgba(255,232,196,.7);
+    color:#3a2716; animation:pulse 1.4s ease-in-out infinite;}
+  .wbar .wmic[disabled]{opacity:.4; cursor:default;}
+  /* 危机卡片在门外是"黑夜里的一张纸"：沿用屋里的样式，只换底色。
+     它随对话流排布，是这一轮的结尾，不是浮在记录上的弹窗。 */
+  .wcrisis{align-self:stretch; margin:2px 0 0; padding:14px 15px; border-radius:3px;
+    background:var(--paper); box-shadow:0 18px 44px -24px rgba(0,0,0,.6);}
+  .wcrisis.on{display:block;}
+  .wtoast{position:absolute; left:50%; bottom:82px; transform:translateX(-50%);
+    font-family:var(--serif); font-size:12.5px; color:rgba(248,242,232,.72);
+    text-shadow:0 1px 14px rgba(2,6,14,.85);
+    opacity:0; transition:opacity .6s ease; pointer-events:none; z-index:7;}
+  .wtoast.show{opacity:1;}
+
+  /* 门外被安全暂停后，输入是锁死的。没有这个按钮，人就只能刷新页面——
+     而刷新会走 resume，resume 跳过已暂停的那段，等于换一段，但没人知道这件事。 */
+  .wnew{position:absolute; left:50%; bottom:96px; transform:translateX(-50%); z-index:8;
+    background:rgba(10,18,32,.55); border:0.5px solid rgba(255,226,178,.44); border-radius:3px;
+    padding:9px 18px; font-family:var(--sans); font-size:12.5px; color:rgba(255,240,220,.92);
+    cursor:pointer; -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);}
+  .wnew:hover{border-color:rgba(255,226,178,.78); color:#fff6e8;}
+  .wnew[hidden]{display:none;}
+
+  /* 横屏手机、以及把窗口拉得很矮的时候：高度比宽度更紧张。
+     纸片必须能滚，等待文案往上让，否则输入行会被压到看不见的地方。 */
+  @media (max-height: 560px){
+    .thinking{bottom:auto; top:8%; white-space:normal; max-width:72vw; text-align:center; line-height:1.9;}
+    .waiting{bottom:36%; font-size:15px;}
+    .slip{max-height:calc(100% - 16px); overflow-y:auto;}
+  }
+
+  /* 画面在动，但不必让所有人都动：系统设了"减少动态效果"就全部停住 */
+  @media (prefers-reduced-motion: reduce){
+    .waurora, .wfog, .wfire i, .wstars i{animation:none !important;}
+  }

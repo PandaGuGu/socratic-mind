@@ -8,7 +8,7 @@
   这个只跑一个 jar，适合"随时打开体验一下"。进程用 Start-Process 拉起，
   不挂在当前终端上——关掉终端、关掉编辑器都不会把它带走。
 
-  数据落在 backend/data/cbt.mv.db，重启保留。要回到干净状态就删掉它。
+  数据落在 java/data/cbt.mv.db，重启保留。要回到干净状态就删掉它。
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\local-app.ps1 up
@@ -29,8 +29,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$jarDir = Join-Path $root 'backend\psych-app\target'
-$runDir = Join-Path $root 'backend\target'
+$jarDir = Join-Path $root 'java\psych-app\target'
+$runDir = Join-Path $root 'java\target'
 $pidFile = Join-Path $runDir 'local-app.pid'
 $outLog = Join-Path $runDir 'local-app.out.log'
 $errLog = Join-Path $runDir 'local-app.err.log'
@@ -68,14 +68,14 @@ switch ($Command) {
             Select-Object -First 1 -ExpandProperty FullName
         if (-not $jar -or -not (Test-Path $jar)) {
             Write-Host "缺少 jar：$jar" -ForegroundColor Red
-            Write-Host "先构建：cd backend; mvn -o -DskipTests package"
+            Write-Host "先构建：cd java; mvn -o -DskipTests package"
             exit 1
         }
         New-Item -ItemType Directory -Force -Path $runDir | Out-Null
-        # 工作目录必须是 backend：H2 的连接串是相对路径（./data/cbt），
-        # 从仓库根启动会把库建在根目录，从 backend 启动会建在 backend/data——
+        # 工作目录必须是 java：H2 的连接串是相对路径（./data/cbt），
+        # 从仓库根启动会把库建在根目录，从 java 启动会建在 java/data——
         # 同一个命令两种位置，重启后"数据不见了"就是这么来的。
-        $appDir = Join-Path $root 'backend'
+        $appDir = Join-Path $root 'java'
         Write-Host "· 启动中（$Profile，端口 $Port）…"
         # -WindowStyle Hidden + 独立进程：关掉终端不会带走它。
         $proc = Start-Process -FilePath 'java' -PassThru -WindowStyle Hidden -WorkingDirectory $appDir `

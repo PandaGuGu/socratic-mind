@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.socraticmind</groupId>
+    <artifactId>psych-assistant</artifactId>
+    <version>0.8.0</version>
+  </parent>
+  <artifactId>psych-app</artifactId>
+  <name>psych-app</name>
+  <description>Spring Boot 启动入口与 REST 接口</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.socraticmind</groupId>
+      <artifactId>psych-common</artifactId>
+    </dependency>
+    <!-- 仅 h2 profile：本机没有 Docker 时用 H2 文件库验证会话落库，不参与生产部署 -->
+    <dependency>
+      <groupId>com.h2database</groupId>
+      <artifactId>h2</artifactId>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.socraticmind</groupId>
+      <artifactId>psych-infrastructure</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.socraticmind</groupId>
+      <artifactId>psych-knowledge</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.socraticmind</groupId>
+      <artifactId>psych-rag</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.socraticmind</groupId>
+      <artifactId>psych-agent</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.socraticmind</groupId>
+      <artifactId>psych-session</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-validation</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-actuator</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <!--
+      房间页的静态资源带 ?v=@project.version@：发版时浏览器必须重新拉 room.css / room.js，
+      否则改完样式的人自己看得到、用的人看不到。
+
+      这个版本号**不能手写**：手写一次就得每次发版记得改两处，忘一次就变成"缓存永远不更新"，
+      而且症状是"我这明明改了"——最难查的那种。这里用资源过滤从 pom 里取。
+      index.html 里没有任何 @ 字符，过滤不会误伤别的内容。
+    -->
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+        <filtering>false</filtering>
+        <excludes>
+          <exclude>static/room/index.html</exclude>
+        </excludes>
+      </resource>
+      <resource>
+        <directory>src/main/resources</directory>
+        <filtering>true</filtering>
+        <includes>
+          <include>static/room/index.html</include>
+        </includes>
+      </resource>
+    </resources>
+    <plugins>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
+</project>

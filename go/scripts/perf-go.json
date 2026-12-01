@@ -1,0 +1,78 @@
+{
+  "label": "go",
+  "base": "http://127.0.0.1:18099",
+  "latency": {
+    "GET /api/content": {
+      "n": 300,
+      "errors": 0,
+      "p50": 0.14,
+      "p95": 0.31,
+      "mean": 0.16,
+      "max": 0.59
+    },
+    "GET /sessions/{id}": {
+      "n": 300,
+      "errors": 0,
+      "p50": 0.14,
+      "p95": 0.32,
+      "mean": 0.17,
+      "max": 0.58
+    },
+    "GET /sessions/page": {
+      "n": 200,
+      "errors": 0,
+      "p50": 0.18,
+      "p95": 0.35,
+      "mean": 0.21,
+      "max": 0.7
+    },
+    "GET /internal/overview": {
+      "n": 200,
+      "errors": 0,
+      "p50": 0.18,
+      "p95": 0.38,
+      "mean": 0.22,
+      "max": 0.7
+    },
+    "POST /cbt/sessions": {
+      "n": 100,
+      "errors": 0,
+      "p50": 0.38,
+      "p95": 0.85,
+      "mean": 0.43,
+      "max": 1.39
+    },
+    "POST /messages": {
+      "n": 200,
+      "errors": 0,
+      "p50": 0.61,
+      "p95": 1.45,
+      "mean": 0.81,
+      "max": 17.85
+    },
+    "POST /knowledge/search": {
+      "n": 200,
+      "errors": 0,
+      "p50": 0.86,
+      "p95": 1.84,
+      "mean": 1.03,
+      "max": 2.6
+    }
+  },
+  "throughput": {
+    "GET /api/content": {
+      "threads": 16,
+      "seconds": 6,
+      "requests": 47070,
+      "errors": 0,
+      "rps": 7845.0
+    },
+    "一轮三步（开+3轮）": {
+      "threads": 8,
+      "seconds": 8,
+      "requests": 3241,
+      "errors": 0,
+      "rps": 405.1
+    }
+  }
+}

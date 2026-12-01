@@ -1,16 +1,17 @@
-# 构建上下文只留 backend：镜像里不需要文档、评估集、前端原型
+# 构建上下文只留 java：镜像里不需要文档、评估集、前端原型，也不需要 Go 那份实现
 .git
 .gitignore
 .gitattributes
 .github
+go/
 
 # 构建产物与本机数据（必须排除：target 里可能有旧版本 jar）
 **/target/
-backend/data/
-backend/config/history/
+java/data/
+java/config/history/
 # 多画布草稿/发布文件是运行期状态，由 flow-params.json 首次启动迁移
-backend/config/flows/
-backend/config/ai-config.json
+java/config/flows/
+java/config/ai-config.json
 *.log
 hs_err_pid*
 

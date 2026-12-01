@@ -1,0 +1,9 @@
+{
+  "version": 9,
+  "updatedAt": "2026-12-01T08:33:01Z",
+  "updatedBy": "页面契约",
+  "freeChat": "你是一个愿意听人说话的人。",
+  "knowledgeAnswer": "只根据证据回答。",
+  "knowledgeTopK": 4,
+  "freeGreeting": "门开了。"
+}

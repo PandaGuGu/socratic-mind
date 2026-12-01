@@ -32,6 +32,24 @@ Windows 双击根目录 `start.cmd`（参数 `ai` / `edge` / `down` / `status` /
 | `docker-compose.edge.yml` + `deploy/Caddyfile` | 叠加层：Caddy 反代，TLS / 压缩 / 安全头 |
 | `.env.example` | 变量模板，首次启动复制成 `.env` 并填随机密钥 |
 
+### 反代与客户端地址
+
+按 IP 的限流（公开问答 20/分钟、开新会话 20/小时、注册 20/小时）读的是"客户端地址"。
+这个地址只能来自两个地方：**直连对端**，或者**我们配置过的代理**。
+
+```
+PSYCH_TRUSTED_PROXIES=172.16.0.0/12
+```
+
+- 只有对端落在这个清单里，才采信 `X-Forwarded-For`，并且从右往左取第一个不可信的跳；
+- 留空 = 不信任任何代理。直连部署（`http://host:8099`）就该留空；
+- 容器档默认填容器网段：Caddy 从网段里连过来，不填的话所有人都会被算成同一个 IP，
+  等于全站共享一份限流配额；
+- 早期版本无条件读 `X-Forwarded-For` 的第一段，客户端写一行 header 就能换配额 —— 已修。
+
+安全响应头与压缩在应用里也有一份（`SecurityHeadersFilter`、`server.compression`），
+不再只依赖 Caddy：应用端口仍然发布着，直连时同样需要 `frame-ancestors 'self'` 之类的兜底。
+
 ### 进容器与不进容器
 
 | 依赖 | 容器 | 说明 |
@@ -86,7 +104,7 @@ bash scripts/stack.sh up --edge    # 其他平台
 | 数据卷 | `pgdata`、`appconfig` | `docker volume ls \| grep socratic-mind` |
 
 `appconfig` 存后台改过的规则、话术、流程参数：容器重建不丢，`reset` 才清。
-镜像自带一份 `backend/config/*.json` 作为初始值。
+镜像自带一份 `java/config/*.json` 作为初始值。
 
 ### 模型
 
@@ -116,10 +134,28 @@ PSYCH_AI_CHAT_MODEL=deepseek-chat
 `SERVER_THREADS_MAX`（100）、`SERVER_ACCEPT_COUNT`（100）。池与线程要一起调：
 线程再多也只是在池上排队。
 
+### 安全转介清单
+
+`PSYCH_HOTLINES`：危机卡片里显示的求助方式，逗号/顿号/分号/换行分隔，例如
+
+```
+PSYCH_HOTLINES=120 急救,12356 心理援助热线
+```
+
+带 3 位以上数字的条目会渲染成可拨号的 `tel:` 链接。**留空时卡片只说"你所在地区的急救电话"**——
+不写死某一地区号码是默认立场，号码写错比不写更危险（[安全与转介 §4](../docs/03-设计/02-安全与转介.md)）。
+上线前请按实际服务地区核对一遍再打开。
+
 ### 语音
 
 容器里没有 Windows 语音包，`PSYCH_ASR_COMMAND` 留空，`/api/asr` 回 503，页面提示直接打字。
 本机 jar 档默认指向 `../scripts/asr_transcribe.ps1`；Linux 想支持 Firefox 就换成 Vosk/Whisper 的 CLI，接口不变。
+
+### 多实例
+
+**不要直接 `--scale app=2`**：会话锁、幂等表与默认限流都在进程内，扩副本会让
+"确认只写一次""同一句话不重复推进"静默失效。改造项见
+[ADR-0011](../docs/04-adr/ADR-0011-单实例并发前提.md)。
 
 ## 二、只起依赖（本机跑 jar）
 
@@ -134,7 +170,7 @@ docker compose exec postgres psql -U psych -d psych -c "SELECT extversion FROM p
 名字与端口都错开，两档可同时存在。然后：
 
 ```bash
-java -jar backend/psych-app/target/psych-app-0.7.0.jar \
+java -jar java/psych-app/target/psych-app-0.8.0.jar \
   --spring.profiles.active=pg \
   --psych.db.url=jdbc:postgresql://localhost:5432/psych
 ```

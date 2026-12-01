@@ -7,7 +7,7 @@ updated: 2026-11-27
 # frontend
 
 **这里只有设计原型，没有前端工程。** 实际界面是服务端托管的静态页面，位于
-`backend/psych-app/src/main/resources/static/`，访问 `/room/`、`/knowledge/`、`/account/`、`/internal`。
+`java/psych-app/src/main/resources/static/`，访问 `/room/`、`/knowledge/`、`/account/`、`/internal`。
 不引入构建链，是因为页面数量少、只需要少量交互，加一层打包只会增加部署复杂度。
 
 ## 原型

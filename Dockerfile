@@ -11,7 +11,7 @@ FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /src
 
 # ~/.m2 用 BuildKit 缓存：改源码不会重新下载依赖
-COPY backend/ ./
+COPY java/ ./
 RUN --mount=type=cache,target=/root/.m2 \
     mvn -B -DskipTests package \
  && cp psych-app/target/psych-app-*.jar /src/app.jar
@@ -28,7 +28,7 @@ WORKDIR /app
 
 # 后台可改的规则/话术/流程参数随镜像分发，首次启动即有一份可用配置
 COPY --from=build /src/app.jar /app/app.jar
-COPY backend/config /app/config
+COPY java/config /app/config
 
 # 配置文件在运行时会被后台改写，目录必须归运行用户所有
 RUN mkdir -p /app/config/history && chown -R app:app /app

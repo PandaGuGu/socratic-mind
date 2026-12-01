@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Socratic Mind · 房间原型</title>
+<link rel="stylesheet" href="./room.css?v=@project.version@">
+</head>
+<body>
+
+<section class="scene is-active" id="room">
+  <div class="room">
+    <a class="backbtn" href="/knowledge/" aria-label="返回知识主页" title="返回知识主页">
+      <svg viewBox="0 0 20 20" aria-hidden="true">
+        <path d="M12 4.5 6.5 10 12 15.5"></path>
+      </svg>
+    </a>
+    <a class="acctbtn" id="acctBtn" href="/account/" title="账号：登录后换设备也能看到记录">账号</a>
+    <div class="skywall"></div>
+    <div class="wall left"></div>
+    <div class="wall back"></div>
+    <div class="floor"></div>
+    <div class="rug"></div>
+    <div class="lightpool"></div>
+    <div class="windowpool"></div>
+    <div class="windowcast"></div>
+    <div class="skirting"></div>
+    <div class="figure-halo"></div>
+
+    <div class="door" id="door" role="button" tabindex="0"
+         aria-label="走到门外" title="走到门外（这一轮留着）"></div>
+
+    <div class="lamp" aria-hidden="true">
+      <div class="halo"></div>
+      <div class="shade"></div>
+      <div class="pole"></div>
+      <div class="base"></div>
+    </div>
+
+    <div class="window" id="window" role="button" tabindex="0"
+         aria-label="窗外：看看说过的话">
+      <div class="nightsky" id="nightsky"></div>
+      <div class="moon"></div>
+      <div class="mv"></div>
+      <div class="mh"></div>
+      <div class="sill"></div>
+      <div class="wcap">窗外 · 放出去的话</div>
+    </div>
+
+    <div class="stones" id="stones">
+      <span class="on"></span><span></span><span></span><span></span><span></span>
+      <div class="cap" id="stoneCap">还没开始</div>
+    </div>
+
+    <div class="figure-wrap" id="figure" role="button" tabindex="0"
+         aria-label="开始或继续这一轮">
+      <svg viewBox="0 0 120 150" aria-label="坐在墙角盘腿的人">
+        <ellipse class="glowring" cx="60" cy="142" rx="44" ry="9" fill="rgba(232,201,160,.20)"/>
+        <ellipse cx="60" cy="139" rx="40" ry="8" fill="#3B3029"/>
+        <ellipse cx="60" cy="137" rx="40" ry="7" fill="#4A3C32"/>
+        <g class="breath">
+          <path d="M28 132 C34 119 47 115 60 115 C73 115 86 119 92 132 C86 139 34 139 28 132Z" fill="#151219"/>
+          <path d="M51 116 C46 103 47 89 53 83 L67 83 C73 89 74 103 69 116Z" fill="#17141B"/>
+          <circle cx="60" cy="66" r="17" fill="#1A1720"/>
+          <path d="M28 132 C34 119 47 115 60 115 C73 115 86 119 92 132" fill="none" stroke="rgba(230,196,154,.62)" stroke-width="1"/>
+          <path d="M69 116 C74 103 73 89 67 83" fill="none" stroke="rgba(230,196,154,.70)" stroke-width="1"/>
+          <path d="M77 66 A17 17 0 0 1 60 83" fill="none" stroke="rgba(230,196,154,.82)" stroke-width="1"/>
+          <path d="M53 88 C45 96 43 108 47 118" fill="none" stroke="rgba(230,196,154,.26)" stroke-width="1"/>
+          <path d="M40 121 C50 125 70 125 80 121" fill="none" stroke="rgba(230,196,154,.20)" stroke-width="1"/>
+        </g>
+      </svg>
+    </div>
+
+    <div class="waiting" id="waiting">它在这儿等你。<span>点它一下，或者直接说想说的。</span>
+      <span class="boundary" id="waitingBoundary">它不诊断、不评判，也不替你下结论；任何一步想停就停。</span>
+    </div>
+
+    <div class="thinking" id="thinking" role="status" aria-live="polite">
+      <span id="thinkText">正在想</span><i></i><i></i><i></i>
+      <button class="think-cancel" id="thinkCancel" type="button" hidden>先不等了</button>
+    </div>
+
+    <div class="slip hidden" id="slip">
+      <div class="meta" id="slipMeta">第 1 步 · 情境</div>
+      <div class="q" id="slipQ" role="status" aria-live="polite">最近有什么事，一直搁在心里？</div>
+      <div class="opts" id="slipOpts">
+        <button data-answer="下周要组会汇报，一想到就手心出汗">下周要组会汇报</button>
+        <button data-answer="和室友有点别扭，说不清">和室友有点别扭</button>
+        <button data-answer="就是睡不着，脑子停不下来">睡不着</button>
+      </div>
+      <div class="line" id="inputLine">
+        <button class="mic" id="mic" title="用说的（Chrome 浏览器内转写；Firefox 走本机转写，不保存音频）" aria-label="语音输入"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9.2" y="3.4" width="5.6" height="10.4" rx="2.8"></rect><path d="M6.6 11.4a5.4 5.4 0 0 0 10.8 0"></path><path d="M12 16.8V20"></path></svg></button>
+        <input id="field" type="text" placeholder="或者，自己说" autocomplete="off">
+        <button class="send" id="send">说给它听</button>
+      </div>
+      <div class="confirm" id="confirmRow">
+        <div class="txt" id="confirmText">确认之后才写进记录；想改说法，点右边。</div>
+        <div class="btns">
+          <button class="primary" id="cfYes">认可，记下来</button>
+          <button id="cfEdit">我再改改</button>
+        </div>
+      </div>
+
+      <div class="hint" id="hintRow"></div>
+
+      <div class="mood" id="moodRow">
+        <div class="cap">此刻的状态，点一个数字 · 0 很糟，10 还好</div>
+        <div class="scale" id="moodScale"></div>
+        <svg class="curve" id="moodCurve" viewBox="0 0 240 34" preserveAspectRatio="none"></svg>
+      </div>
+
+      <div class="crisis" id="crisisCard"></div>
+
+      <!-- 放在最后：转介纸的阅读顺序是「这一轮停在这里 → 现在能做什么 → 然后呢」 -->
+      <div class="restart" id="restartRow">
+        <button class="primary" id="restartBtn" type="button">再来一轮</button>
+        <button id="reviewBtn" type="button">看看这一轮</button>
+        <span class="tip" id="restartTip"></span>
+      </div>
+      <button class="endround" id="endRoundBtn" type="button">结束这一轮</button>
+    </div>
+
+    <div class="toast" id="toast">这一轮结束了。它还在。</div>
+    <div class="conn" id="conn">连接中…</div>
+    <div class="vignette"></div>
+  </div>
+</section>
+
+<section class="scene" id="outside">
+  <div class="stars" id="stars"></div>
+  <svg class="threads" id="threads"></svg>
+  <div id="bubbles"></div>
+  <div class="outside-head">
+    <h1>窗外</h1>
+    <p id="outCount">你说过 0 句话</p>
+  </div>
+  <div class="backbtn" id="back">←</div>
+
+  <div class="trend" id="trend" aria-hidden="true">
+    <div class="cap"><span>最近 30 天 · 你点过的分</span><span id="trendNote"></span></div>
+    <svg id="trendCurve" viewBox="0 0 300 54" preserveAspectRatio="none"></svg>
+  </div>
+  <button class="morebtn" id="more" type="button" hidden>更早的</button>
+  <button class="wlist-toggle" id="wListBtn" type="button" aria-expanded="false"
+          aria-controls="wList">列表</button>
+
+  <div class="wlist" id="wList" hidden aria-label="窗外记录列表">
+    <h2>窗外 · 记录</h2>
+    <!-- 记录一多，翻就等于找不到了。搜索只在这块里生效，泡泡视图同时跟着过滤。 -->
+    <input class="wsearch" id="wSearch" type="search" autocomplete="off"
+           placeholder="找一句话、一个阶段" aria-label="在记录里搜索">
+    <ul id="wListUl"></ul>
+    <button class="wlist-close" id="wListClose" type="button">收起</button>
+  </div>
+
+  <div class="reader" id="reader">
+    <div class="reader-slip">
+      <div class="when" id="readerWhen"></div>
+      <div id="readerBody"></div>
+      <div class="cite" id="readerCite"></div>
+      <div class="reader-acts">
+        <!-- 没走完的一轮，从窗外可以直接回去接着说：以前点开只有一段只读的历史。 -->
+        <button class="linkbtn" id="readerResume" type="button" hidden>接着说这一轮</button>
+        <button class="linkbtn" id="readerShare" type="button">生成一次性链接</button>
+        <button class="linkbtn" id="readerRevoke" type="button" hidden>撤回链接</button>
+        <button class="linkbtn" id="readerCopy" type="button" hidden>复制链接</button>
+      </div>
+      <input class="shareurl" id="shareUrl" readonly hidden aria-label="一次性链接">
+      <div class="cite" id="shareNote" hidden></div>
+      <button class="close" id="readerClose">合上</button>
+    </div>
+  </div>
+</section>
+
+<!-- 门外：没有步骤的自由对话。门从这里出去，← 回房间。 -->
+<section class="scene" id="world">
+  <div class="waurora a"></div>
+  <div class="waurora b"></div>
+  <div class="wstars" id="wstars"></div>
+  <div class="wmoon"></div>
+  <div class="wfar"></div>
+  <div class="wmid"></div>
+  <div class="wground"></div>
+  <div class="whaze"></div>
+  <div class="wnear"></div>
+  <div class="wfog a"></div>
+  <div class="wfog b"></div>
+  <div class="wfire" id="wfire"></div>
+  <div class="wmooncast"></div>
+  <div class="wvig"></div>
+  <div class="wveil"></div>
+  <div class="wback" id="wBack">← 回房间</div>
+  <div class="whead">
+    <h1>门外</h1>
+    <p id="wNote">没有步骤，也没有石子</p>
+  </div>
+  <div class="wlog" id="wlog">
+    <div class="crisis wcrisis" id="wCrisis"></div>
+  </div>
+  <button class="wnew" id="wNew" type="button" hidden>新开一段</button>
+  <div class="wbar">
+    <button class="wmic" id="wmic" type="button" aria-label="语音输入"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9.2" y="3.4" width="5.6" height="10.4" rx="2.8"></rect><path d="M6.6 11.4a5.4 5.4 0 0 0 10.8 0"></path><path d="M12 16.8V20"></path></svg></button>
+    <input id="wfield" type="text" placeholder="想说什么就说什么" autocomplete="off" aria-label="门外的话">
+    <button id="wsend" type="button">发送</button>
+  </div>
+  <div class="wtoast" id="wToast"></div>
+</section>
+
+
+<script src="./room.js?v=@project.version@"></script>
+</body>
+</html>

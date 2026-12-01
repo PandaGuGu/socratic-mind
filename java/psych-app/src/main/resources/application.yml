@@ -1,0 +1,129 @@
+server:
+  port: 8080
+  # 直连（不走 Caddy）时也要压：房间页是一个 100KB 级的单文件，未压缩在 4G 上要多等一秒多。
+  compression:
+    enabled: true
+    mime-types: text/html,text/css,text/plain,application/javascript,application/json,image/svg+xml
+    min-response-size: 1024
+  tomcat:
+    # 数据库池 20 条连接时，再多的线程也只是在池上排队；两者要一起调，见 deploy/README。
+    threads:
+      max: ${SERVER_THREADS_MAX:100}
+    accept-count: ${SERVER_ACCEPT_COUNT:100}
+
+spring:
+  application:
+    name: psych-assistant
+  jackson:
+    default-property-inclusion: non_null
+
+psych:
+  store: memory
+  # 会话存储：memory 重启即丢（默认，开发用）；jdbc 落库，见 application-pg.yml / application-h2.yml
+  session:
+    store: memory
+  # 匿名身份令牌的签名密钥（生产必须显式配置，至少 16 字节）。
+  # 留空时启动生成临时密钥：安全，但重启后旧令牌全部失效。
+  security:
+    secret: ${PSYCH_USER_SECRET:}
+  # 受信任的反向代理：只有对端地址落在这里面时，才采信 X-Forwarded-For。
+  # 留空（默认）= 直连部署，完全不看这个头——它是客户端可以随便写的，
+  # 信了它等于把"按 IP 限流"变成"按 header 限流"。
+  # 填法：单个地址或 IPv4 CIDR，逗号/分号/空格分隔，例：172.16.0.0/12,127.0.0.1
+  web:
+    trusted-proxies: ${PSYCH_TRUSTED_PROXIES:}
+  # 站点时区：留空 = 跟随系统/TZ 环境变量。容器档已设 TZ=Asia/Shanghai，
+  # 这里再留一个显式开关，避免"容器忘了 TZ 就把情绪按 UTC 算一天"。
+  zone-id: ${PSYCH_ZONE_ID:}
+  # 页面内容：房间里的示例回答、知识页的推荐问题。
+  # 留空 = 用随包默认值（ContentSettings 里的常量），填了就替掉。改这两项不需要重新打包。
+  content:
+    room-seeds: []
+    knowledge-suggestions: []
+  seed:
+    enabled: true
+  ai:
+    provider: stub
+    # 向量维度只有这一个来源：它必须与 embedding 模型的实际输出一致
+    # （哈希桩 256 / bge-m3 1024），并且与库里 vector 列的宽度一致。
+    # pg、h2 两档接的是 bge-m3，所以它们各自覆盖成 1024；换模型时三处要一起动，
+    # 已有数据要重建列（psych.ai.vector-migrate）。
+    embedding-dimension: 256
+    # 后台「模型」页保存的接入配置（含密钥，不要入库；容器里落在 appconfig 卷）
+    config-file: ${PSYCH_AI_CONFIG_FILE:config/ai-config.json}
+    # 重排层：none | lexical | fixture | http
+    #
+    # 默认 lexical（不调模型）。理由是数据：34 条正式集上 Recall@5 已经饱和（连哈希桩都是 1.0），
+    # 召回这一层没什么可再涨的，能改的只剩排序。词法重排 zero-latency、可回归，先装它。
+    #
+    # fixture 档读离线判好的分，不调模型——仓库里那份是"子代理扮演 cross-encoder"判的，
+    # 用来在没有算力时把重排管道验证完；等真模型上了换 http 档，那份文件退化成回归基准。
+    rerank:
+      provider: ${PSYCH_RERANK_PROVIDER:lexical}
+      # 候选池倍数：召回放大 3 倍再重排，否则重排只能在截断后的名单里换位置，救不回被截掉的正确段落。
+      pool-factor: ${PSYCH_RERANK_POOL:3}
+      fixture: ${PSYCH_RERANK_FIXTURE:classpath:rerank/agent-v1.json}
+      url: ${PSYCH_RERANK_URL:}
+      api-key: ${PSYCH_RERANK_API_KEY:}
+      model: ${PSYCH_RERANK_MODEL:bge-reranker-v2-m3}
+      timeout-seconds: ${PSYCH_RERANK_TIMEOUT:8}
+  # 在线评测留痕：memory 重启即丢（开发/测试用）；jdbc 与 H2/PG 共用一份 DDL。
+  eval:
+    store: ${PSYCH_EVAL_STORE:memory}
+  # 内部控制台（/internal 与 /api/internal）。**默认关闭**。
+  # 打开时必须同时给出令牌，否则启动失败；浏览器端第一次访问会提示输入。
+  # 开发档（h2 / pg / http）已代为打开并给了默认令牌，只适合本机。
+  internal:
+    enabled: false
+    token: ${PSYCH_INTERNAL_TOKEN:}
+    # 开发档专用：把默认令牌直接告诉页面并自动填入。默认关闭（生产不得开启）。
+    dev-hint: false
+  # 输出策略文件：运维在 /internal/policy.html 改完保存即写入这里并热加载。
+  # 不存在时用内置默认值；建议纳入 git，便于 review 与回滚。
+  guard:
+    policy-file: config/output-policy.json
+  # 敏感词库：后台改完保存到这里，保存即生效；不存在时用随包基线（classpath:/lexicon/sensitive.txt）。
+  lexicon:
+    file: config/lexicon.txt
+  # 临床审核记录：谁看过哪一版规则/词库。不存在时全部按"未审核"处理。
+  review:
+    file: config/reviews.json
+    # 知识库文档的审核记录：memory 重启即丢（开发/测试）；jdbc 落库，多实例共享。
+    store: ${PSYCH_REVIEW_STORE:memory}
+  # 知识库文档的审核记录（历史）：与上面共用 store 开关，这里不再单独配置。
+  # 组织域：租户 → 团队 → 成员。
+  # 打开后：写操作要求操作者令牌（X-Operator-Token），审核署名来自令牌而不是输入框，
+  # ACL 只能写本租户的团队 id。默认关闭以兼容单机开发；上线必须打开。
+  org:
+    enabled: ${PSYCH_ORG_ENABLED:false}
+    store: ${PSYCH_ORG_STORE:memory}
+    # 初始登录账号：dev-hint 关闭时（容器档）登录页没有任何内置账号，
+    # 由启动参数给一组，首次启动写入摘要，之后在后台改；留空则不播种。
+    bootstrap:
+      username: ${PSYCH_OPERATOR_USER:}
+      password: ${PSYCH_OPERATOR_PASSWORD:}
+  # 安全转介：危机卡片里的求助清单。按服务地区配置，逗号/顿号/分号/换行分隔。
+  # 留空 = 只给"你所在地区的急救电话 / 心理援助热线"的结构性写法（不写死号码的默认立场）。
+  # 号码写在这里而不是代码里：同一个产品部署在不同地区，号码必须能换（docs/03-设计/02-安全与转介.md §4）。
+  safety:
+    hotlines: ${PSYCH_HOTLINES:}
+  # 限流：memory 单机（默认，够开发）；jdbc 计数落库，多实例共享同一份配额。
+  # 固定窗口，每请求一次 upsert；真正的生产方案通常是网关或 Redis，这里是没有中间件时的退路。
+  rate-limit:
+    store: ${PSYCH_RATE_LIMIT_STORE:memory}
+  # 本地语音转写：只给没有 Web Speech 的浏览器用（当前是 Windows 的 System.Speech）。
+  # 留空 = 明确回 503，页面提示直接打字；不会偷偷把音频发到云端。
+  asr:
+    command: ${PSYCH_ASR_COMMAND:}
+    timeout-seconds: ${PSYCH_ASR_TIMEOUT:30}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+logging:
+  level:
+    com.socraticmind: INFO
+    org.springframework.jdbc: WARN

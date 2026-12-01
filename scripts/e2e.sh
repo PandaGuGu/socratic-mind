@@ -2,13 +2,14 @@
 # 全链路验收脚本：入库 → 检索 → 证据 → 生成 → 引用校验 → 审核放行
 #
 # 用法：
-#   backend 打包后启动服务，然后：
+#   java 打包后启动服务，然后：
 #   bash scripts/e2e.sh [BASE_URL]
 #
 # 依赖：curl、python（仅用于格式化输出）
 
 set -euo pipefail
-BASE="${1:-http://localhost:8080}"
+# 默认端口跟 .env 里的 APP_PORT（stack 起的是 8099）；用 java -jar 直接跑时是 8080，显式传参数即可。
+BASE="${1:-http://localhost:${APP_PORT:-8099}}"
 J() { python -c "import sys,json;d=json.load(sys.stdin);print(json.dumps(d,ensure_ascii=False,indent=2))"; }
 
 line() { printf '\n\033[1m== %s ==\033[0m\n' "$1"; }

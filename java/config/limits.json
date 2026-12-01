@@ -1,0 +1,14 @@
+{
+  "version": 15,
+  "updatedAt": "2026-12-01T08:33:01Z",
+  "updatedBy": "管理员",
+  "maxMessageChars": 2000,
+  "messagesPerMinute": 60,
+  "newSessionsPerHour": 30,
+  "registerPerHour": 20,
+  "loginPerMinute": 60,
+  "exportPerMinute": 5,
+  "freePerMinute": 30,
+  "asrPerMinute": 20,
+  "knowledgePerMinute": 20
+}

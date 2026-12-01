@@ -25,6 +25,9 @@ x-app-env: &app-env
   PSYCH_OPERATOR_PASSWORD: ${PSYCH_OPERATOR_PASSWORD:-}
   # 本机演示档放宽后台口令强度：开着时才允许 123456 这类口令（默认关闭）
   PSYCH_SECURITY_RELAXED_OPERATOR_PASSWORD: ${PSYCH_SECURITY_RELAXED_OPERATOR_PASSWORD:-false}
+  # 危机卡片里的求助清单：留空只说"你所在地区的急救电话"，不写死号码。
+  # 例：120 急救,12356 心理援助热线（按实际服务地区核对后再填，见 deploy/README.md）
+  PSYCH_HOTLINES: ${PSYCH_HOTLINES:-}
   # 模型：默认全桩，零成本。接真实对话模型见 deploy/README.md「接真实模型」
   PSYCH_AI_PROVIDER: ${PSYCH_AI_PROVIDER:-stub}
   PSYCH_AI_CHAT_PROVIDER: ${PSYCH_AI_CHAT_PROVIDER:-stub}
@@ -39,6 +42,10 @@ x-app-env: &app-env
   PSYCH_AI_VECTOR_MIGRATE: ${PSYCH_AI_VECTOR_MIGRATE:-false}
   # 容器里没有 Windows 语音包；留空即关闭 Firefox 的转写退路（接口回 503）
   PSYCH_ASR_COMMAND: ${PSYCH_ASR_COMMAND:-}
+  # 受信任的反向代理：只有来自这些地址的 X-Forwarded-For 才被采信。
+  # 默认填容器网段——edge 档（Caddy）就是从网段里连过来的；不走代理时这个值不生效，
+  # 因为直连对端不在网段内。改成公网直连部署时可留空。
+  PSYCH_TRUSTED_PROXIES: ${PSYCH_TRUSTED_PROXIES:-172.16.0.0/12}
   TZ: ${TZ:-Asia/Shanghai}
 
 services:
