@@ -5,10 +5,7 @@ import com.socraticmind.session.CbtSession;
 import com.socraticmind.session.CbtStage;
 import com.socraticmind.session.CbtTurnEvent;
 import org.junit.jupiter.api.Test;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 import javax.sql.DataSource;
 import java.time.Instant;
@@ -20,23 +17,15 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 持久化的验收：写进去、换一个 store 实例读出来，东西必须一模一样。
+ * MyBatis 会话存储的验收：写进去、换一个 store 实例读出来，东西必须一模一样。
  *
- * 用 H2 的 PostgreSQL 兼容模式跑同一份 DDL——生产是 PostgreSQL，但"能不能重启还活着"
- * 这件事不需要 Docker 才能测。
+ * 与旧 JDBC 版逐条对齐（这批用例就是当年的回归锁），另加"授权时间"的往返：
+ * 它决定危机时能不能自动通知联系人，读丢了等于悄悄撤销了用户的授权。
  */
-class JdbcCbtSessionStoreTest {
+class MyBatisCbtSessionStoreTest {
 
-    private JdbcTemplate template() {
-        DriverManagerDataSource ds = new DriverManagerDataSource(
-                "jdbc:h2:mem:cbt" + System.nanoTime() + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
-                "sa", "");
-        ds.setDriverClassName("org.h2.Driver");
-        DataSource dataSource = ds;
-        ResourceDatabasePopulator populator =
-                new ResourceDatabasePopulator(new ClassPathResource("db/schema-cbt.sql"));
-        populator.execute(dataSource);
-        return new JdbcTemplate(dataSource);
+    private DataSource db() {
+        return MyBatisTestSupport.dataSource("cbt");
     }
 
     private CbtSession session() {
@@ -59,11 +48,10 @@ class JdbcCbtSessionStoreTest {
 
     @Test
     void survivesANewStoreInstance() {
-        JdbcTemplate jdbc = template();
-        new JdbcCbtSessionStore(jdbc).save(session());
+        DataSource ds = db();
+        MyBatisTestSupport.sessionStore(ds).save(session());
 
-        // 换一个实例读：模拟"进程重启后重新连库"，不是从同一份内存里取
-        Optional<CbtSession> loaded = new JdbcCbtSessionStore(jdbc).find("cbt_test1");
+        Optional<CbtSession> loaded = MyBatisTestSupport.sessionStore(ds).find("cbt_test1");
 
         assertTrue(loaded.isPresent());
         CbtSession s = loaded.get();
@@ -80,20 +68,21 @@ class JdbcCbtSessionStoreTest {
 
     @Test
     void keepsOriginalTimestamps() {
-        JdbcTemplate jdbc = template();
+        DataSource ds = db();
         CbtSession original = session();
         original.restoreTimes(Instant.parse("2026-11-01T09:00:00Z"), Instant.parse("2026-11-01T09:30:00Z"));
-        new JdbcCbtSessionStore(jdbc).save(original);
+        MyBatisTestSupport.sessionStore(ds).save(original);
 
-        CbtSession loaded = new JdbcCbtSessionStore(jdbc).find("cbt_test1").orElseThrow();
+        CbtSession loaded = MyBatisTestSupport.sessionStore(ds).find("cbt_test1").orElseThrow();
         assertEquals(Instant.parse("2026-11-01T09:00:00Z"), loaded.createdAt(),
                 "读出来的会话不能看起来像刚创建的，否则列表排序与日志全乱");
+        assertEquals(Instant.parse("2026-11-01T09:30:00Z"), loaded.updatedAt());
     }
 
     @Test
     void savingTwiceDoesNotDuplicateMessagesOrTurns() {
-        JdbcTemplate jdbc = template();
-        JdbcCbtSessionStore store = new JdbcCbtSessionStore(jdbc);
+        DataSource ds = db();
+        MyBatisCbtSessionStore store = MyBatisTestSupport.sessionStore(ds);
         CbtSession s = session();
         store.save(s);
         s.addMessage(CbtMessage.user(CbtStage.COGNITIVE_REVIEW, "前三次有两次其实还行"));
@@ -103,14 +92,17 @@ class JdbcCbtSessionStoreTest {
 
         assertEquals(s.history().size(), store.find("cbt_test1").orElseThrow().history().size());
         assertEquals(3, store.find("cbt_test1").orElseThrow().trace().size());
+        JdbcTemplate jdbc = MyBatisTestSupport.jdbc(ds);
         assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM cbt_message WHERE session_id = ?",
+                Integer.class, "cbt_test1"));
+        assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM cbt_turn WHERE session_id = ?",
                 Integer.class, "cbt_test1"));
     }
 
     @Test
     void findByUserIsNewestFirst() {
-        JdbcTemplate jdbc = template();
-        JdbcCbtSessionStore store = new JdbcCbtSessionStore(jdbc);
+        DataSource ds = db();
+        MyBatisCbtSessionStore store = MyBatisTestSupport.sessionStore(ds);
 
         CbtSession older = new CbtSession("cbt_old", "t1", "u-2");
         older.restoreTimes(Instant.parse("2026-11-01T09:00:00Z"), Instant.parse("2026-11-01T09:00:00Z"));
@@ -126,50 +118,53 @@ class JdbcCbtSessionStoreTest {
 
     @Test
     void unknownSessionIsEmptyNotAnError() {
-        JdbcTemplate jdbc = template();
-        assertTrue(new JdbcCbtSessionStore(jdbc).find("cbt_missing").isEmpty());
+        assertTrue(MyBatisTestSupport.sessionStore(db()).find("cbt_missing").isEmpty());
     }
 
     @Test
     void nullableFieldsStayNull() {
-        JdbcTemplate jdbc = template();
+        DataSource ds = db();
         CbtSession s = new CbtSession("cbt_bare", "t", "u-3");
-        new JdbcCbtSessionStore(jdbc).save(s);
+        MyBatisTestSupport.sessionStore(ds).save(s);
 
-        CbtSession loaded = new JdbcCbtSessionStore(jdbc).find("cbt_bare").orElseThrow();
+        CbtSession loaded = MyBatisTestSupport.sessionStore(ds).find("cbt_bare").orElseThrow();
         assertNull(loaded.userConfirmedThought(), "没确认过就必须是 null，不能变成空字符串");
         assertNull(loaded.interventionType());
         assertTrue(loaded.history().isEmpty());
+        assertNull(loaded.contactConsentAt(), "没授权就不能凭空长出一个授权时间");
     }
 
-    /** v0.4.0 的新列：情绪序列带 Instant，必须能落库再读回来（曾因缺 JavaTimeModule 直接 503）。 */
+    /** 情绪序列带 Instant，必须能落库再读回来；联系人授权也必须往返。 */
     @Test
-    void moodContactAndDistortionsSurvive() {        JdbcTemplate jdbc = template();
+    void moodContactConsentAndDistortionsSurvive() {
+        DataSource ds = db();
         CbtSession s = new CbtSession("cbt_mood", "t", "u-4");
         s.addMood(3, 1);
         s.addMood(7, 3);
         s.setContact("小周", "13800001111", "室友");
+        s.setContactConsent(Instant.parse("2026-12-01T10:00:00Z"));
         s.addDistortions(List.of("灾难化", "以偏概全"));
         s.setSafetyStatus("hold");
         s.ackSafety("tester");
-        new JdbcCbtSessionStore(jdbc).save(s);
+        MyBatisTestSupport.sessionStore(ds).save(s);
 
-        CbtSession loaded = new JdbcCbtSessionStore(jdbc).find("cbt_mood").orElseThrow();
+        CbtSession loaded = MyBatisTestSupport.sessionStore(ds).find("cbt_mood").orElseThrow();
         assertEquals(2, loaded.moodPoints().size());
         assertEquals(3, loaded.moodPoints().get(0).score());
         assertEquals(7, loaded.moodPoints().get(1).score());
         assertEquals("小周", loaded.contactName());
         assertEquals("13800001111", loaded.contactPhone());
         assertEquals("室友", loaded.contactRelation());
+        assertEquals(Instant.parse("2026-12-01T10:00:00Z"), loaded.contactConsentAt());
+        assertTrue(loaded.contactNotifiable());
         assertEquals(List.of("灾难化", "以偏概全"), loaded.distortions());
         assertEquals("tester", loaded.safetyAckBy());
     }
 
-    /** v0.5.0：账号归属落库；有账号时只看账号名下的，没有账号时才看设备名下的。 */
     @Test
     void accountIdDecidesVisibility() {
-        JdbcTemplate jdbc = template();
-        JdbcCbtSessionStore store = new JdbcCbtSessionStore(jdbc);
+        DataSource ds = db();
+        MyBatisCbtSessionStore store = MyBatisTestSupport.sessionStore(ds);
 
         CbtSession claimed = new CbtSession("cbt_claimed", "t1", "u-5");
         claimed.setAccountId("acc_1");
@@ -187,27 +182,24 @@ class JdbcCbtSessionStoreTest {
 
     @Test
     void claimOnlyTouchesUnclaimedSessions() {
-        JdbcTemplate jdbc = template();
-        JdbcCbtSessionStore store = new JdbcCbtSessionStore(jdbc);
+        DataSource ds = db();
+        MyBatisCbtSessionStore store = MyBatisTestSupport.sessionStore(ds);
         store.save(new CbtSession("cbt_x", "t", "u-7"));
         store.save(new CbtSession("cbt_y", "t", "u-7"));
 
+        assertEquals(2, store.countClaimable("u-7"));
         assertEquals(2, store.claim("u-7", "acc_2"));
         assertEquals(0, store.claim("u-7", "acc_3"), "已认领的会话不会被第二个账号接手");
         assertEquals("acc_2", store.find("cbt_x").orElseThrow().accountId());
+        assertEquals(2, store.releaseAccount("acc_2"));
+        assertEquals(2, store.countClaimable("u-7"), "释放只是把钥匙还回去，记录仍可再次认领");
     }
 
-    /**
-     * 读一次不能改写"最后活动时间"。
-     *
-     * 回归锁：loadMessages / loadTurns 会 addMessage / addEvent，而这两个方法都会把
-     * updatedAt 刷成 now；之后再从对象里 restoreTimes 等于拿改过的值恢复自己。
-     * 现象是每次 GET 之后列表上的时间都变成"刚刚"，待复核队列按它排序也跟着失真。
-     */
+    /** 回归锁：读一次不能改写"最后活动时间"。 */
     @Test
     void readingDoesNotBumpUpdatedAt() throws Exception {
-        JdbcTemplate jdbc = template();
-        JdbcCbtSessionStore store = new JdbcCbtSessionStore(jdbc);
+        DataSource ds = db();
+        MyBatisCbtSessionStore store = MyBatisTestSupport.sessionStore(ds);
         store.save(session());
 
         Instant first = store.find("cbt_test1").orElseThrow().updatedAt();
@@ -220,8 +212,8 @@ class JdbcCbtSessionStoreTest {
     /** 门外会话不进房间列表；"先过滤再截断"的顺序在这里最容易写反。 */
     @Test
     void freeSessionsAreExcludedFromTheCbtList() {
-        JdbcTemplate jdbc = template();
-        JdbcCbtSessionStore store = new JdbcCbtSessionStore(jdbc);
+        DataSource ds = db();
+        MyBatisCbtSessionStore store = MyBatisTestSupport.sessionStore(ds);
 
         CbtSession cbt = new CbtSession("cbt_a", "t1", "u-8");
         cbt.setStage(CbtStage.PROBLEM_IDENTIFICATION);
@@ -235,5 +227,26 @@ class JdbcCbtSessionStoreTest {
                 store.findVisibleCbt("u-8", null).stream().map(CbtSession::id).toList());
         assertEquals(1, store.findVisibleCbtPage("u-8", null, null, null, 10).size(),
                 "分页也要先过滤：否则一页里混进门外的会话，页数就对不上");
+    }
+
+    /** 游标翻页：同一毫秒建的两轮不能漏。 */
+    @Test
+    void cursorPagingWalksPastEqualTimestamps() {
+        DataSource ds = db();
+        MyBatisCbtSessionStore store = MyBatisTestSupport.sessionStore(ds);
+        Instant at = Instant.parse("2026-11-01T09:00:00Z");
+        for (String id : List.of("cbt_p1", "cbt_p2", "cbt_p3")) {
+            CbtSession s = new CbtSession(id, "t", "u-page");
+            s.restoreTimes(at, at);
+            store.save(s);
+        }
+
+        List<CbtSession> first = store.findVisibleCbtPage("u-page", null, null, null, 2);
+        assertEquals(2, first.size());
+        CbtSession cursor = first.get(first.size() - 1);
+        List<CbtSession> second = store.findVisibleCbtPage("u-page", null,
+                cursor.createdAt(), cursor.id(), 2);
+        assertEquals(1, second.size());
+        assertEquals("cbt_p1", second.get(0).id());
     }
 }

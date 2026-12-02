@@ -30,6 +30,9 @@ public final class SessionContacts {
                 return;
             }
             session.setContact(contact.name(), contact.phone(), contact.relation());
+            // 账号上的预授权只在开新会话时复制一次；之后以会话上的授权为准（可撤回）。
+            // setContact 会清空授权，所以必须放在它后面。
+            accounts.contactConsentAt(accountId).ifPresent(session::setContactConsent);
             store.save(session);
         });
     }

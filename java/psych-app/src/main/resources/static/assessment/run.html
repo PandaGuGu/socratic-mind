@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Socratic Mind · 作答</title>
+<link rel="stylesheet" href="./assessment.css">
+<link rel="stylesheet" href="./pages.css">
+</head>
+<body>
+
+<header class="top">
+  <a class="back" href="./index.html" aria-label="回到量表首页">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"></path></svg>
+    <span>量表</span>
+  </a>
+  <h1 id="title">—</h1>
+  <p class="lede">按最近两周的实际情况选。中途关掉不要紧，这一轮保留七天。</p>
+</header>
+
+<main class="sheet">
+  <section class="block" id="askBlock">
+    <div class="progress">
+      <span id="progressText">—</span>
+      <span class="bar"><i id="progressBar"></i></span>
+    </div>
+
+    <p class="stem" id="stem" aria-live="polite">正在准备…</p>
+    <div class="options" id="options" role="group" aria-labelledby="stem"></div>
+
+    <div class="freetext">
+      <label for="freeText">说不准选哪个？用一句话说说也行</label>
+      <div class="freetext-row">
+        <input id="freeText" type="text" maxlength="200" autocomplete="off"
+               placeholder="比如：几乎每天，晚上最明显">
+        <button class="btn" id="btnInterpret" type="button">看看像哪一档</button>
+      </div>
+      <p class="suggest" id="suggest" hidden></p>
+    </div>
+
+    <p class="hint" id="askHint">选一个最接近的选项。</p>
+
+    <div class="actions">
+      <button class="btn" id="btnPrev" type="button">上一题</button>
+      <button class="btn primary" id="btnSubmit" type="button" hidden>提交并看结果</button>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>自评量表 · 不诊断 · 不替代治疗。危机时请拨 12356（心理援助）或 120（急救）。</p>
+</footer>
+
+<script src="./app.js"></script>
+<script src="./run.js"></script>
+</body>
+</html>

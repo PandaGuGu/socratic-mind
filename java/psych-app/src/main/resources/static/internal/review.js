@@ -351,6 +351,41 @@
 
   /* ---------------- 会话心理复核 ---------------- */
 
+  var DELIVERY = { SENT: "已送达", FAILED: "失败", SKIPPED: "未配置通道", PENDING: "发送中" };
+
+  /**
+   * 告警板：会话表回答"哪段需要人看"，这里回答"通知发出去没有"。
+   * 没有告警就整块隐藏，不占一屏空白。
+   */
+  function loadAlerts() {
+    return getJson("/api/internal/alerts?limit=20").then(function (list) {
+      if (!list || !list.length) {
+        $("alertBoard").hidden = true;
+        return;
+      }
+      $("alertBoard").hidden = false;
+      $("alertRows").innerHTML = list.map(function (row) {
+        var a = row.alert || {};
+        var deliveries = (row.deliveries || []).map(function (d) {
+          var cls = d.status === "SENT" ? "ok" : (d.status === "FAILED" ? "bad" : "");
+          return '<span class="' + cls + '">' + esc(d.channel) + " · " + esc(DELIVERY[d.status] || d.status)
+            + (d.attempts ? " · " + esc(d.attempts) + " 次" : "")
+            + (d.lastError ? " · " + esc(d.lastError) : "") + "</span>";
+        }).join("<br>") || '<span class="mono">还没有投递记录</span>';
+        return '<div class="alert-row">'
+          + '<div><b>' + esc(a.kind === "HOLD" ? "暂停" : "复核") + "</b>"
+          + ' <span class="mono">' + esc(a.sessionId) + "</span></div>"
+          + '<div class="mono">' + esc(date(a.createdAt)) + " · " + esc(a.rule || "未记规则") + "</div>"
+          + "<div>" + deliveries + "</div>"
+          + '<div class="mono">' + esc(a.status === "ACKED" ? "已处理" : "待处理") + "</div>"
+          + "</div>";
+      }).join("");
+    }).catch(function () {
+      // 告警接口失败不该拖垮整页复核：藏起来，会话表照常可用。
+      $("alertBoard").hidden = true;
+    });
+  }
+
   function loadSessions() {
     return getJson(API + "/sessions").then(function (data) {
       sessions = data || [];
@@ -483,7 +518,7 @@
       $("sessionMsg").textContent = "已登记复核。";
       $("sessionMsg").className = "msg on ok";
       $("sessionMsg").hidden = false;
-      load(); loadHistory(); loadSessions().then(function () { selectSession(payload.target); });
+      load(); loadHistory(); loadAlerts(); loadSessions().then(function () { selectSession(payload.target); });
     }).catch(function (err) {
       $("sessionMsg").textContent = err.message;
       $("sessionMsg").className = "msg on bad";
@@ -575,5 +610,6 @@
   load();
   loadHistory();
   loadSessions();
+  loadAlerts();
   loadKnowledge();
 })();

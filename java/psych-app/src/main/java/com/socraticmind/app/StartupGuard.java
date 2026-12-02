@@ -43,7 +43,7 @@ public class StartupGuard implements ApplicationRunner {
             log.warn("已设置 server.servlet.context-path={}：前台页面按根路径写接口地址，"
                     + "子路径部署需要先改前端（room/knowledge/account/share 的 API 常量）。", contextPath);
         }
-        if (!"jdbc".equalsIgnoreCase(sessionStore)) return;
+        if (!"mybatis".equalsIgnoreCase(sessionStore) && !"jdbc".equalsIgnoreCase(sessionStore)) return;
         if ("jdbc".equalsIgnoreCase(rateLimitStore)) {
             log.info("会话与限流都已落库，但幂等表仍在进程内：扩容前要把它也挪出去（ADR-0011）。");
             return;

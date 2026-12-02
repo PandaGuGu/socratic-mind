@@ -28,6 +28,12 @@ x-app-env: &app-env
   # 危机卡片里的求助清单：留空只说"你所在地区的急救电话"，不写死号码。
   # 例：120 急救,12356 心理援助热线（按实际服务地区核对后再填，见 deploy/README.md）
   PSYCH_HOTLINES: ${PSYCH_HOTLINES:-}
+  # 危机告警：留空 = 不发送，但每次告警仍记一行 SKIPPED（后台看得见"没配通道"）。
+  # 接收方是企业微信/钉钉机器人或自建网关：POST JSON，2xx 视为送达；配了 token 会带 HMAC 签名。
+  PSYCH_ALERT_WEBHOOK_URL: ${PSYCH_ALERT_WEBHOOK_URL:-}
+  PSYCH_ALERT_WEBHOOK_TOKEN: ${PSYCH_ALERT_WEBHOOK_TOKEN:-}
+  PSYCH_ALERT_CONTACT_ENABLED: ${PSYCH_ALERT_CONTACT_ENABLED:-true}
+  PSYCH_ALERT_CONTACT_PHONE_VISIBLE: ${PSYCH_ALERT_CONTACT_PHONE_VISIBLE:-false}
   # 模型：默认全桩，零成本。接真实对话模型见 deploy/README.md「接真实模型」
   PSYCH_AI_PROVIDER: ${PSYCH_AI_PROVIDER:-stub}
   PSYCH_AI_CHAT_PROVIDER: ${PSYCH_AI_CHAT_PROVIDER:-stub}

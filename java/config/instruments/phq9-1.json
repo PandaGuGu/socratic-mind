@@ -1,0 +1,32 @@
+{
+  "code": "phq9",
+  "version": "1",
+  "locale": "zh-CN",
+  "title": "患者健康问卷-9（PHQ-9）",
+  "source": "Kroenke K, Spitzer RL, Williams JBW. The PHQ-9: validity of a brief depression severity measure. J Gen Intern Med. 2001;16(9):606-613. 编码采用 LOINC 面板 LP36712-5；中文题干取自 PHQ 官方简体中文版，逐字未改。",
+  "answerOptions": [
+    { "code": "LA6568-5", "label": "完全不会", "ordinal": 0, "cues": ["完全没有", "从没", "不会", "一点也不", "压根没有"] },
+    { "code": "LA6569-3", "label": "好几天", "ordinal": 1, "cues": ["好几天", "几天", "偶尔", "有时候", "有时", "几次", "两三天的样子"] },
+    { "code": "LA6570-1", "label": "一半以上的天数", "ordinal": 2, "cues": ["一半以上的天数", "一半", "大半", "经常", "常常", "很多时候", "好多天"] },
+    { "code": "LA6571-9", "label": "几乎每天", "ordinal": 3, "cues": ["几乎每天", "每天", "天天", "每一天", "一直", "总是", "整夜", "无时无刻"] }
+  ],
+  "items": [
+    { "linkId": "q1", "itemCode": "44250-9", "text": "做事时提不起劲或没有兴趣", "required": true, "scored": true, "reverse": false, "safety": null },
+    { "linkId": "q2", "itemCode": "44255-8", "text": "感到心情低落、沮丧或绝望", "required": true, "scored": true, "reverse": false, "safety": null },
+    { "linkId": "q3", "itemCode": "44259-0", "text": "入睡困难、睡不安稳或睡眠过多", "required": true, "scored": true, "reverse": false, "safety": null },
+    { "linkId": "q4", "itemCode": "44254-1", "text": "感觉疲倦或没有活力", "required": true, "scored": true, "reverse": false, "safety": null },
+    { "linkId": "q5", "itemCode": "44251-7", "text": "食欲不振或吃太多", "required": true, "scored": true, "reverse": false, "safety": null },
+    { "linkId": "q6", "itemCode": "44258-2", "text": "觉得自己很糟，或觉得自己很失败，或让自己或家人失望", "required": true, "scored": true, "reverse": false, "safety": null },
+    { "linkId": "q7", "itemCode": "44252-5", "text": "对事物专注有困难，例如阅读报纸或看电视时不能集中注意力", "required": true, "scored": true, "reverse": false, "safety": null },
+    { "linkId": "q8", "itemCode": "44253-3", "text": "动作或说话速度缓慢到别人已经察觉，或正好相反——烦躁或坐立不安、动来动去的情况超过平常", "required": true, "scored": true, "reverse": false, "safety": null },
+    { "linkId": "q9", "itemCode": "44260-8", "text": "有不如死掉或用某种方式伤害自己的念头", "required": true, "scored": true, "reverse": false, "safety": "hold" }
+  ],
+  "scoring": { "type": "sum", "totalCode": "44261-6" },
+  "bands": [
+    { "code": "minimal", "label": "无或极轻", "max": 4, "evidence": "Kroenke 2001, Table 2：0-4 分" },
+    { "code": "mild", "label": "轻度", "max": 9, "evidence": "Kroenke 2001, Table 2：5-9 分" },
+    { "code": "moderate", "label": "中度", "max": 14, "evidence": "Kroenke 2001, Table 2：10-14 分" },
+    { "code": "mod_severe", "label": "中重度", "max": 19, "evidence": "Kroenke 2001, Table 2：15-19 分" },
+    { "code": "severe", "label": "重度", "max": 27, "evidence": "Kroenke 2001, Table 2：20-27 分" }
+  ]
+}

@@ -1,0 +1,69 @@
+/* 模块首页 / 作答页 / 记录页共用的补充样式。
+   与 assessment.css 的关系：那一份定"纸本 + 工具"的底子（纸色、衬线标题、无阴影），
+   这一份只补这三页新增的部件：记录列表、趋势图、分享区。 */
+
+.block { margin-top: 30px; padding-top: 18px; border-top: 1px solid var(--rule); }
+.block:first-of-type { border-top: 0; padding-top: 0; }
+
+.meta { margin: 4px 0 0; font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); }
+
+/* 记录列表：一行一次测量，点击进详情 */
+.records { list-style: none; margin: 0; padding: 0; }
+.records li { border-bottom: 1px solid var(--rule); }
+.records li:last-child { border-bottom: 0; }
+.records a {
+  display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+  padding: 11px 2px; text-decoration: none; color: inherit;
+}
+.records a:hover .what { color: var(--accent-ink); }
+.records .when { font-family: var(--mono); font-size: 11px; color: var(--ink-3); width: 84px; }
+.records .what { font-size: 13.5px; flex: 1; min-width: 160px; }
+.records .score { font-family: var(--mono); font-size: 13px; font-variant-numeric: tabular-nums; }
+.records .score i { font-style: normal; color: var(--ink-3); font-size: 11px; }
+.records .delta { font-family: var(--mono); font-size: 11px; color: var(--ink-2); }
+.records .flag {
+  font-size: 10.5px; color: var(--refer); border: 1px solid var(--refer);
+  border-radius: 99px; padding: 0 6px;
+}
+
+/* 趋势图：一根时间轴，两种标记 */
+.chart { margin: 14px 0 0; }
+.chart svg { display: block; width: 100%; height: auto; }
+.legend { margin: 8px 0 0; font-size: 11.5px; color: var(--ink-3); }
+.legend .key { display: inline-block; vertical-align: middle; margin-right: 5px; }
+.legend .key.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); }
+.legend .key.tick { width: 2px; height: 11px; background: var(--accent); }
+
+/* 记录页 */
+.score-num { margin: 0; font-family: var(--serif); font-size: 52px; line-height: 1.1;
+  font-variant-numeric: tabular-nums; }
+.score-num .score-max { font-size: 15px; color: var(--ink-3); margin-left: 4px; }
+.band { margin: 6px 0 0; font-size: 15px; }
+.band b { color: var(--accent-ink); font-weight: 500; }
+.delta { margin: 6px 0 0; font-family: var(--mono); font-size: 12px; color: var(--ink-2); }
+.evidence { margin: 8px 0 0; font-size: 11.5px; color: var(--ink-3); }
+
+.review { list-style: none; margin: 0; padding: 0; }
+.review .ans { color: var(--accent-ink); }
+.review .ans.none { color: var(--ink-3); }
+.review .why { display: block; font-size: 11px; color: var(--ink-3); }
+
+.sharebox {
+  margin: 12px 0 0; font-size: 12.5px; color: var(--ink-2); line-height: 1.8;
+  border-left: 2px solid var(--rule-strong); padding-left: 10px; word-break: break-all;
+}
+
+@media print {
+  .top .back, .actions, .foot, .sharebox { display: none; }
+  .block { break-inside: avoid; }
+}
+
+/* 此刻的状态：11 个数字，一行排开；选中那个变深，其余留在纸色上 */
+.moodscale { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 0; }
+.moodscale button {
+  width: 38px; height: 34px; border: 1px solid var(--rule); border-radius: 2px;
+  background: var(--surface); color: var(--ink-2); font: inherit; cursor: pointer;
+  font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.moodscale button:hover { border-color: var(--rule-strong); color: var(--ink); }
+.moodscale button.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }

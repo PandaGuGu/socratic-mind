@@ -1,0 +1,77 @@
+/* 量表后台两个子页共用：施测记录（assessments.html）与量表库（assessment-instruments.html）。
+   工具型控制台的底子在 app.css；这里只放这两个页面自己的部件。 */
+
+.as-wrap { padding: 24px 28px 48px; max-width: 1240px; overflow: auto; min-height: 0; }
+.as-head h2 { font-size: 15px; font-weight: 500; margin-bottom: 6px; }
+.as-head p { font-size: 13px; line-height: 1.7; color: var(--muted); max-width: 76ch; }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 20px 0; }
+.stat { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); padding: 14px 16px; }
+.stat dt { font-size: 12px; letter-spacing: .04em; color: var(--muted); }
+.stat dd { font-size: 24px; font-weight: 500; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.stat .sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+.cols { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.cols.wide-right { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); }
+@media (max-width: 1080px) { .cols, .cols.wide-right { grid-template-columns: 1fr; } }
+
+.panel2 { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); padding: 16px 18px; }
+.panel2 h3 { font-size: 12px; letter-spacing: .06em; color: var(--muted); margin-bottom: 10px; }
+
+table.as { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.as th { text-align: left; font-weight: 400; color: var(--muted); font-size: 12px;
+  padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.as td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.as tr.row { cursor: pointer; }
+table.as tr.row:hover td { background: var(--hover, rgba(0,0,0,.02)); }
+table.as tr.row.is-on td { background: var(--hover, rgba(0,0,0,.03)); }
+
+.mono { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.pill { display: inline-block; padding: 1px 7px; border-radius: 99px; font-size: 11px; border: 1px solid var(--line); }
+.pill.ok { color: #0d7a63; border-color: #0d7a63; }
+.pill.wait { color: var(--muted); }
+.pill.safety { color: #b4453a; border-color: #b4453a; }
+
+.bars { display: grid; gap: 8px; }
+.bar-row { display: grid; grid-template-columns: 84px 1fr 42px; gap: 10px; align-items: center; font-size: 12px; }
+.bar-track { height: 6px; background: var(--line); border-radius: 99px; overflow: hidden; }
+.bar-fill { height: 100%; background: #0d7a63; }
+
+.empty2 { color: var(--muted); font-size: 13px; padding: 10px 0; }
+.q-list { list-style: none; margin: 0; padding: 0; }
+.q-list li { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; line-height: 1.6; }
+.q-list li:last-child { border-bottom: none; }
+.q-list .ans { color: #0d7a63; font-weight: 500; }
+.q-list .ans.none { color: var(--muted); font-weight: 400; }
+.q-list .n { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-right: 6px; }
+.evidence { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.lock { border: 1px dashed var(--line); border-radius: var(--r-md); padding: 14px 16px; font-size: 12.5px; color: var(--muted); line-height: 1.7; }
+.toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+.toolbar .grow { flex: 1; }
+
+/* 编辑器：表单而不是 JSON。运营不该为了改一句题干去数括号。 */
+.fld { display: block; margin: 8px 0; font-size: 12px; color: var(--muted); }
+.fld span { display: block; margin-bottom: 3px; }
+.fld input { width: 100%; padding: 6px 8px; font: inherit; font-size: 12.5px; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); }
+.fh { font-size: 12px; letter-spacing: .04em; color: var(--muted); margin: 16px 0 6px; }
+.fh em { font-style: normal; font-size: 11px; color: var(--muted); opacity: .8; margin-left: 6px; }
+.erow { display: grid; grid-template-columns: 22px 1fr; gap: 6px; align-items: start;
+  border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px; margin-bottom: 6px;
+  background: var(--surface); }
+.erow .idx { font-family: var(--mono); font-size: 11px; color: var(--muted); padding-top: 6px; }
+.erow .fields { display: grid; gap: 5px; }
+.erow input[type=text], .erow input[type=number] {
+  width: 100%; padding: 5px 7px; font: inherit; font-size: 12px; color: var(--ink);
+  background: var(--paper); border: 1px solid var(--line); border-radius: 4px; }
+.erow .flags { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); }
+.erow .flags label { display: inline-flex; align-items: center; gap: 4px; }
+.erow .del { justify-self: end; border: 0; background: none; color: var(--muted);
+  cursor: pointer; font-size: 11px; padding: 0; }
+.erow .del:hover { color: #b4453a; }
+.row3 { display: grid; grid-template-columns: 1fr 96px; gap: 5px; }
+.row4 { display: grid; grid-template-columns: 1fr 96px 1fr; gap: 5px; }
+.importBox { margin-top: 14px; border: 1px dashed var(--line); border-radius: var(--r-md); padding: 10px; }
+.importBox summary { font-size: 12px; color: var(--muted); cursor: pointer; }
+.importBox textarea { width: 100%; height: 120px; padding: 8px; font-family: var(--mono); font-size: 11px;
+  color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 4px; }

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 轮次轨迹：与消息一样整轮覆盖写，读出来只给审计与评测。 -->
+<mapper namespace="com.socraticmind.infrastructure.mybatis.mapper.CbtTurnMapper">
+
+    <delete id="deleteBySession">
+        DELETE FROM cbt_turn WHERE session_id = #{sessionId}
+    </delete>
+
+    <insert id="insertBatch">
+        INSERT INTO cbt_turn (session_id, turn_no, action, stage_from, stage_to, status,
+                              safety_rule, model_mode, guard_rule, latency_ms, at) VALUES
+        <foreach collection="rows" item="t" separator=",">
+            (#{t.sessionId}, #{t.turnNo}, #{t.action}, #{t.stageFrom}, #{t.stageTo}, #{t.status},
+             #{t.safetyRule}, #{t.modelMode}, #{t.guardRule}, #{t.latencyMs}, #{t.at})
+        </foreach>
+    </insert>
+
+    <select id="findBySession" resultType="com.socraticmind.infrastructure.mybatis.row.CbtTurnRow">
+        SELECT session_id, turn_no, action, stage_from, stage_to, status,
+               safety_rule, model_mode, guard_rule, latency_ms, at
+        FROM cbt_turn WHERE session_id = #{sessionId} ORDER BY turn_no
+    </select>
+</mapper>

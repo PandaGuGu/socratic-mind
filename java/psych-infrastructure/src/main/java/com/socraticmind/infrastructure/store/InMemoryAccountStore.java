@@ -27,6 +27,8 @@ public class InMemoryAccountStore implements AccountStore {
     private final Map<String, Account> byEmail = new ConcurrentHashMap<>();
     private final Map<String, Account> byId = new ConcurrentHashMap<>();
     private final Map<String, EmergencyContact> contacts = new ConcurrentHashMap<>();
+    /** 账号级预授权的会话无关副本；复制到会话之后，以会话上的时间为准。 */
+    private final Map<String, Instant> consents = new ConcurrentHashMap<>();
 
     @Override
     public Optional<Account> findById(String id) {
@@ -80,11 +82,22 @@ public class InMemoryAccountStore implements AccountStore {
     }
 
     @Override
-    public void saveContact(String accountId, EmergencyContact contact) {
+    public Optional<Instant> contactConsentAt(String accountId) {
+        return Optional.ofNullable(consents.get(accountId));
+    }
+
+    @Override
+    public void saveContact(String accountId, EmergencyContact contact, Instant consentAt) {
         if (contact == null || contact.absent()) {
             contacts.remove(accountId);
+            consents.remove(accountId);
+            return;
+        }
+        contacts.put(accountId, contact.sanitized());
+        if (consentAt == null) {
+            consents.remove(accountId);
         } else {
-            contacts.put(accountId, contact.sanitized());
+            consents.put(accountId, consentAt);
         }
     }
 
@@ -93,6 +106,7 @@ public class InMemoryAccountStore implements AccountStore {
         Account removed = byId.remove(id);
         if (removed != null) byEmail.remove(normalize(removed.email()));
         contacts.remove(id);
+        consents.remove(id);
     }
 
     private static String normalize(String email) {

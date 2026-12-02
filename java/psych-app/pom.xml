@@ -6,7 +6,7 @@
   <parent>
     <groupId>com.socraticmind</groupId>
     <artifactId>psych-assistant</artifactId>
-    <version>0.8.0</version>
+    <version>0.9.2</version>
   </parent>
   <artifactId>psych-app</artifactId>
   <name>psych-app</name>
@@ -85,6 +85,20 @@
         <filtering>true</filtering>
         <includes>
           <include>static/room/index.html</include>
+        </includes>
+      </resource>
+      <!--
+        量表配置随 jar 走一份（classpath:instruments/）。
+        原因：容器把 /app/config 挂成了命名卷，卷只在第一次启动时从镜像初始化，
+        之后往镜像里加文件是进不去的——表现就是"页面里一个量表都没有"，而且日志之外没有提示。
+        内置一份，外部目录仍然优先，运维改文件照旧生效。
+      -->
+      <resource>
+        <directory>${project.basedir}/../config/instruments</directory>
+        <targetPath>instruments</targetPath>
+        <filtering>false</filtering>
+        <includes>
+          <include>*.json</include>
         </includes>
       </resource>
     </resources>

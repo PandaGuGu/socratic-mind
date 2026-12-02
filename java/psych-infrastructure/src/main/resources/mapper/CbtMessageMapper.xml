@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+  消息表。写入是"整轮覆盖"：先删后批量插，必须与主表的 UPDATE 在同一个事务里。
+  批量用多行 VALUES 而不是 separator=";"：后者依赖驱动的多语句开关，
+  H2 与 PostgreSQL 的默认值不一样，部署换库时才炸。
+-->
+<mapper namespace="com.socraticmind.infrastructure.mybatis.mapper.CbtMessageMapper">
+
+    <delete id="deleteBySession">
+        DELETE FROM cbt_message WHERE session_id = #{sessionId}
+    </delete>
+
+    <insert id="insertBatch">
+        INSERT INTO cbt_message (session_id, seq, role, stage, content, at) VALUES
+        <foreach collection="rows" item="m" separator=",">
+            (#{m.sessionId}, #{m.seq}, #{m.role}, #{m.stage}, #{m.content}, #{m.at})
+        </foreach>
+    </insert>
+
+    <select id="findBySession" resultType="com.socraticmind.infrastructure.mybatis.row.CbtMessageRow">
+        SELECT session_id, seq, role, stage, content, at
+        FROM cbt_message WHERE session_id = #{sessionId} ORDER BY seq
+    </select>
+</mapper>

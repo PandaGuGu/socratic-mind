@@ -1,0 +1,94 @@
+/* 报告页：像一份打印出来的记录，而不是一个仪表盘。
+   唯一的强调色给"档位"，因为它是要被读懂的那一个词；
+   图表只画线，不加网格、不加渐变——网格让人以为刻度比数据重要。 */
+
+:root {
+  --paper: #faf8f4;
+  --ink: #1f1d1a;
+  --ink-2: #57534c;
+  --ink-3: #746f65;
+  --rule: #e3ded3;
+  --rule-strong: #cfc8b9;
+  --accent: #b06a3b;
+  --refer: #9b3b32;
+  --serif: "Source Han Serif SC", "Noto Serif SC", "Songti SC", "SimSun", serif;
+  --sans: "PingFang SC", "Source Han Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --mono: "JetBrains Mono", "SF Mono", Consolas, "Courier New", monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #191715;
+    --ink: #ede8de;
+    --ink-2: #b5afa3;
+    --ink-3: #9f998d;
+    --rule: #33302b;
+    --rule-strong: #45403a;
+    --accent: #d9915e;
+    --refer: #d07a70;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font-family: var(--sans); font-size: 13.5px; line-height: 1.8;
+  -webkit-font-smoothing: antialiased;
+}
+
+.page { max-width: 680px; margin: 0 auto; padding: 48px 24px 56px; }
+
+.kicker { margin: 0; font-size: 11px; letter-spacing: .18em; color: var(--ink-3); }
+h1 { font-family: var(--serif); font-size: 26px; font-weight: 500; margin: 10px 0 6px; }
+.meta { margin: 0; font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); }
+
+.block { margin-top: 34px; padding-top: 18px; border-top: 1px solid var(--rule); }
+h2 { font-family: var(--serif); font-size: 16px; font-weight: 500; margin: 0 0 14px; }
+h2 .num {
+  display: inline-block; width: 20px; height: 20px; margin-right: 8px;
+  border: 1px solid var(--rule-strong); border-radius: 50%;
+  font-family: var(--mono); font-size: 10.5px; line-height: 18px; text-align: center;
+  color: var(--ink-3); vertical-align: 2px;
+}
+
+.score { margin: 0; font-family: var(--serif); font-size: 54px; line-height: 1.05;
+  font-variant-numeric: tabular-nums; }
+.score .max { font-size: 15px; color: var(--ink-3); margin-left: 4px; }
+.band { margin: 6px 0 0; font-size: 15px; }
+.band b { color: var(--accent); font-weight: 500; }
+.delta { margin: 6px 0 0; font-family: var(--mono); font-size: 12px; color: var(--ink-2); }
+.evidence { margin: 8px 0 0; font-size: 11.5px; color: var(--ink-3); }
+
+.hint { margin: 0 0 14px; font-size: 12px; color: var(--ink-3); line-height: 1.75; }
+.chart { width: 100%; }
+.chart svg { display: block; width: 100%; height: auto; }
+.legend { margin: 6px 0 0; font-size: 11.5px; color: var(--ink-3); }
+.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin: 0 4px 0 0; vertical-align: 1px; }
+.dot.score { background: var(--accent); }
+.dot.mood { background: var(--ink-3); margin-left: 12px; }
+
+.items { list-style: none; margin: 0; padding: 0; counter-reset: q; }
+.items li { counter-increment: q; position: relative; padding: 9px 0 9px 28px;
+  border-bottom: 1px solid var(--rule); font-size: 12.5px; line-height: 1.7; }
+.items li:last-child { border-bottom: none; }
+.items li::before { content: counter(q); position: absolute; left: 0; top: 9px;
+  font-family: var(--mono); font-size: 10.5px; color: var(--ink-3); }
+.items .ans { color: var(--accent); }
+.items .ans.none { color: var(--ink-3); }
+.items .why { display: block; font-size: 11px; color: var(--ink-3); }
+
+.boundary p { margin: 0 0 10px; font-size: 12.5px; color: var(--ink-2); }
+.boundary p:last-child { margin-bottom: 0; }
+.fine { font-size: 11px; color: var(--ink-3); }
+.foot { margin-top: 30px; font-family: var(--mono); font-size: 10.5px; color: var(--ink-3); }
+
+.dead { max-width: 520px; margin: 18vh auto; padding: 0 24px; }
+.dead h1 { font-size: 22px; }
+.dead p { color: var(--ink-2); font-size: 13px; }
+
+@media print {
+  body { background: #fff; }
+  .page { max-width: none; padding: 0; }
+  .boundary { break-inside: avoid; }
+}

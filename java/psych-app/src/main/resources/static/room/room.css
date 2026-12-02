@@ -162,7 +162,6 @@
     inset 0 0 0 .5px rgba(169,103,58,.18);}
   .slip.is-referral .line,
   .slip.is-referral .opts,
-  .slip.is-referral .mood,
   .slip.is-referral .hint{display:none !important;}
   .slip.is-referral .q{font-size:14.5px; color:rgba(36,31,26,.86);}
 
@@ -299,16 +298,6 @@
   .morebtn:hover{border-color:rgba(232,201,160,.55); color:rgba(237,232,222,.86);}
   .morebtn[hidden]{display:none;}
 
-  .trend{position:absolute; left:8%; bottom:8%; z-index:5; width:min(300px,58vw);
-    opacity:0; transition:opacity .7s ease; pointer-events:none;}
-  .trend.on{opacity:1;}
-  .trend .cap{display:flex; justify-content:space-between; gap:12px;
-    font-family:var(--mono); font-size:9.5px; letter-spacing:.08em; color:rgba(237,232,222,.34);}
-  .trend svg{display:block; width:100%; height:54px; margin-top:9px; overflow:visible;}
-  .trend svg .base{stroke:rgba(232,201,160,.12); stroke-width:1;}
-  .trend svg .line{fill:none; stroke:rgba(232,201,160,.55); stroke-width:1.2;}
-  .trend svg .dot{fill:#E8C9A0; opacity:.8;}
-
   /* 账号入口：房间不贴标签，只用一个小点表示"这枚令牌已经是账号" */
   .acctbtn{position:absolute; right:26px; top:24px; z-index:20; display:flex; align-items:center; gap:6px;
     padding:0 11px; height:28px; border-radius:14px; border:0.5px solid rgba(232,201,160,.18);
@@ -365,9 +354,6 @@
     .slip .send{padding:8px 12px; white-space:nowrap;}
     .confirm .btns{flex-wrap:wrap;}
     .confirm .txt{font-size:11px;}
-    .scale{gap:2px;}
-    .scale button{font-size:9px; height:26px;}
-    .mood .curve{display:none;}
     .crisis .notice{height:88px;}
     .thinking{bottom:auto; top:14%; font-size:11px;}
     .restart{gap:10px;}
@@ -394,20 +380,6 @@
   .hint.on{display:block;}
   .hint b{font-weight:500; color:rgba(36,31,26,.72);}
 
-  /* 情绪刻度 */
-  .mood{display:none; margin-top:12px; padding-top:10px; border-top:0.5px solid rgba(36,31,26,.10);}
-  .mood.on{display:block;}
-  .mood .cap{font-family:var(--sans); font-size:10.5px; color:rgba(36,31,26,.44); margin-bottom:7px;}
-  .scale{display:flex; gap:3px;}
-  .scale button{
-    flex:1; min-width:0; height:22px; cursor:pointer; border:0; border-radius:2px;
-    font-family:var(--mono); font-size:9.5px; color:rgba(36,31,26,.52);
-    background:rgba(36,31,26,.05);
-  }
-  .scale button:hover{background:rgba(36,31,26,.12);}
-  .scale button.on{background:var(--ink); color:var(--paper);}
-  .scale button.low{background:rgba(160,70,55,.16);}
-  .curve{display:block; width:100%; height:34px; margin-top:6px; opacity:.85;}
 
   /* 危机卡片：暂停时才出现 */
   .crisis{display:none; margin-top:12px; padding:13px 14px; border:0.5px solid rgba(150,70,55,.35); background:rgba(150,70,55,.05);}
@@ -440,6 +412,17 @@
     border:0.5px solid rgba(36,31,26,.2); background:rgba(255,255,255,.45); color:var(--ink); outline:none;
   }
   .crisis .form input::placeholder{color:rgba(36,31,26,.35);}
+  /* 授权是通知的前提：默认不勾，勾了才允许系统在危机时打这个号码。 */
+  .crisis .form .consent{
+    flex:1 0 100%; display:flex; gap:6px; align-items:flex-start;
+    font-family:var(--sans); font-size:10.5px; line-height:1.6; color:rgba(36,31,26,.55);
+  }
+  .crisis .form .consent input{flex:none; min-width:0; width:12px; height:12px; margin-top:2px;}
+  .crisis .nstate{
+    display:none; margin-top:7px; font-family:var(--sans); font-size:10.5px;
+    line-height:1.7; color:rgba(36,31,26,.55);
+  }
+  .crisis .nstate:not(:empty){display:block;}
   /* 状态字不再常驻画面：连上了就当它不存在，断线才出现。 */
   .conn{position:absolute; left:26px; bottom:24px; font-family:var(--mono); font-size:9.5px;
     color:rgba(237,232,222,.30); letter-spacing:.06em; opacity:0; pointer-events:none;
@@ -564,11 +547,16 @@
     font-family:var(--mono); font-size:10px; letter-spacing:.08em; color:rgba(240,234,224,.58);
     text-shadow:0 1px 12px rgba(2,6,14,.8); cursor:pointer; text-decoration:none;}
   .wback:hover{color:rgba(255,250,240,.94);}
+  /* 滚动修复：以前用 justify-content:flex-end 把内容压到底，
+     内容一多，溢出的部分朝上越过容器起点，scrollTop 到不了那里——
+     于是"往前翻聊天"这件事在门外根本做不到。改成 flex-start + 首行 margin-top:auto：
+     内容少时仍然贴底，内容多时正常从顶部开始滚。 */
   .wlog{position:absolute; left:50%; top:17%; bottom:104px; transform:translateX(-50%);
-    width:min(620px,86vw); overflow-y:auto; display:flex; flex-direction:column; justify-content:flex-end; gap:15px;
-    padding:6px 2px 20px; scrollbar-width:thin;
+    width:min(620px,86vw); overflow-y:auto; display:flex; flex-direction:column; justify-content:flex-start; gap:15px;
+    padding:6px 2px 20px; scrollbar-width:thin; overscroll-behavior:contain;
     -webkit-mask-image:linear-gradient(180deg, transparent 0, #000 22px, #000 calc(100% - 26px), transparent);
     mask-image:linear-gradient(180deg, transparent 0, #000 22px, #000 calc(100% - 26px), transparent);}
+  .wlog > :first-child{margin-top:auto;}
   .wlog::-webkit-scrollbar{width:5px;}
   .wlog::-webkit-scrollbar-thumb{background:rgba(232,201,160,.14); border-radius:3px;}
   .wmsg{max-width:84%; font-size:13.5px; line-height:1.9; white-space:pre-wrap; word-break:break-word;
@@ -582,6 +570,34 @@
     box-shadow:0 10px 26px -16px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.10);}
   .wmsg.pending{opacity:.38;}
   @keyframes wfade{from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:none;}}
+
+  /* 门外记录：抽屉而不是常驻侧栏。
+     常驻侧栏会把这间"没有步骤"的场景变成工作台，而门外的重点始终是当下这句话。 */
+  .whist{position:absolute; left:26px; top:52px; z-index:14; padding:5px 12px; cursor:pointer;
+    border-radius:14px; border:0.5px solid rgba(232,201,160,.18); background:rgba(12,11,16,.38);
+    color:rgba(240,234,224,.60); font-family:var(--mono); font-size:10px; letter-spacing:.08em;}
+  .whist:hover{color:rgba(255,250,240,.94); border-color:rgba(232,201,160,.5);}
+  .wpanel{position:absolute; left:0; top:0; bottom:0; width:min(300px,78vw); z-index:40;
+    background:rgba(14,13,19,.92); border-right:0.5px solid rgba(232,201,160,.16);
+    backdrop-filter:blur(10px); padding:18px 16px; display:flex; flex-direction:column; gap:12px;
+    transform:translateX(-100%); transition:transform .3s ease;}
+  .wpanel.on{transform:none;}
+  .wp-head{display:flex; align-items:center; justify-content:space-between;
+    font-family:var(--mono); font-size:10.5px; letter-spacing:.1em; color:rgba(240,234,224,.55);}
+  .wp-head button{border:0; background:none; color:inherit; font-size:16px; cursor:pointer; line-height:1;}
+  .wp-new{padding:9px 12px; cursor:pointer; border-radius:8px; font-size:12px; text-align:left;
+    border:0.5px solid rgba(255,226,178,.32); background:rgba(255,226,178,.10); color:rgba(255,250,240,.92);}
+  .wp-new:hover{background:rgba(255,226,178,.18);}
+  .wp-list{flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:2px;}
+  .wp-group{font-family:var(--mono); font-size:9.5px; letter-spacing:.1em;
+    color:rgba(240,234,224,.34); margin:10px 0 4px;}
+  .wp-item{display:block; width:100%; text-align:left; cursor:pointer; border:0; background:none;
+    padding:8px 9px; border-radius:7px; color:rgba(245,240,230,.80); font-size:12.5px; line-height:1.5;}
+  .wp-item:hover{background:rgba(255,226,178,.08); color:#fff6e8;}
+  .wp-item.is-on{background:rgba(255,226,178,.13); color:#fff6e8;}
+  .wp-item .t{display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .wp-item .m{display:block; font-family:var(--mono); font-size:9.5px; color:rgba(240,234,224,.34); margin-top:2px;}
+  .wpanel-veil{position:absolute; inset:0; z-index:35; background:rgba(4,6,12,.35);}
   .wbar{position:absolute; left:50%; bottom:30px; transform:translateX(-50%);
     width:min(620px,86vw); display:flex; gap:8px; z-index:6;}
   .wbar input{flex:1; min-width:0; padding:11px 14px; border-radius:3px;

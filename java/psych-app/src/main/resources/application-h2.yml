@@ -43,7 +43,7 @@ psych:
     username: sa
     password: ""
   session:
-    store: jdbc            # 会话域：JDBC（同一份实现，PG/H2 通用）
+    store: mybatis         # 会话域：MyBatis（同一份 Mapper，PG/H2 通用）
   # 本机开发档默认打开控制台；令牌有默认值，只适合 localhost
   internal:
     enabled: true

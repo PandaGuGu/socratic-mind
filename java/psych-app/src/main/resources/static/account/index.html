@@ -37,6 +37,10 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.8C10.3 5.3 8 4.8 5 4.8v12.4c3 0 5.3.5 7 2 1.7-1.5 4-2 7-2V4.8c-3 0-5.3.5-7 2z"></path><path d="M12 6.8v12.4"></path></svg>
         <span>知识</span>
       </a>
+      <a class="sidenav-item" href="/assessment/" title="量表">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h9l3 3v14H6z"></path><path d="M9 9h6M9 12.5h6M9 16h3.5"></path></svg>
+        <span>量表</span>
+      </a>
       <a class="sidenav-item is-active" href="/account/" aria-current="page" title="账号">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.4"></circle><path d="M5 20c0-3.6 3.1-5.6 7-5.6s7 2 7 5.6"></path></svg>
         <span>账号</span>
@@ -240,7 +244,7 @@
               <div class="card-head-text">
                 <p class="card-kicker">紧急联系人</p>
                 <h2 class="card-title">只在危机卡片里出现</h2>
-                <p class="card-hint">系统不会联系他，也不会替你发送任何东西。</p>
+                <p class="card-hint">默认只在危机卡片里回显。勾选预授权后，危机时系统才会替你通知他。</p>
               </div>
               <button class="card-fold" type="button" aria-label="展开或收起" aria-expanded="true">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
@@ -262,12 +266,17 @@
                     <input id="ecRelation" maxlength="16" placeholder="如室友">
                   </label>
                 </div>
+                <label class="check">
+                  <input type="checkbox" id="ecConsent">
+                  危机时允许系统用这个号码通知他（只发一句求助话，不含聊天内容；可随时取消）
+                </label>
                 <div class="form-foot">
                   <button class="submit" type="submit">保存</button>
                   <p class="fine" id="contactNote" hidden></p>
                 </div>
                 <p class="fine">
                   留了之后，登录状态下新开的一轮会自动带上；在房间里也能单独改。
+                  预授权可以在这里撤销——撤掉之后，系统只回显号码，不会替你发。
                 </p>
               </form>
             </div>

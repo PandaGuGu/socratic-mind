@@ -19,9 +19,10 @@ spring:
 
 psych:
   store: memory
-  # 会话存储：memory 重启即丢（默认，开发用）；jdbc 落库，见 application-pg.yml / application-h2.yml
+  # 会话存储：memory 重启即丢（默认，开发用）；mybatis 落库（SQL 在 mapper/*.xml），
+  # 见 application-pg.yml / application-h2.yml。jdbc 是 v0.8.0 之前的旧值，仍被接受。
   session:
-    store: memory
+    store: ${PSYCH_SESSION_STORE:memory}
   # 匿名身份令牌的签名密钥（生产必须显式配置，至少 16 字节）。
   # 留空时启动生成临时密钥：安全，但重启后旧令牌全部失效。
   security:
@@ -107,6 +108,22 @@ psych:
   # 号码写在这里而不是代码里：同一个产品部署在不同地区，号码必须能换（docs/03-设计/02-安全与转介.md §4）。
   safety:
     hotlines: ${PSYCH_HOTLINES:}
+  # 危机告警（v0.9.2）
+  #
+  # webhook-url 为空 = 不发送，但每次告警仍落一行 SKIPPED，后台看得见"没配通道"。
+  # 不写一个假的短信实现：演示时"通知成功"、真实部署没人收到，比不做更危险。
+  # 接企业微信/钉钉机器人时把完整 webhook 地址填进来即可；token 用于 HMAC 签名，
+  # 接收方可以据此确认"这条不是伪造的"。
+  alert:
+    webhook-url: ${PSYCH_ALERT_WEBHOOK_URL:}
+    webhook-token: ${PSYCH_ALERT_WEBHOOK_TOKEN:}
+    timeout-ms: ${PSYCH_ALERT_TIMEOUT_MS:1500}
+    # 是否允许用户在授权后，由系统自动通知他留的联系人。
+    # 关掉之后仍保留"当事人自己按下按钮"的入口——那是他的即时决定，不是预设授权。
+    contact-enabled: ${PSYCH_ALERT_CONTACT_ENABLED:true}
+    # 是否把完整手机号放进 webhook。默认 false：只带脱敏号，
+    # 真正要投递给联系人时由通道侧按会话指针回查，减少号码在第三方系统里的副本。
+    contact-phone-visible: ${PSYCH_ALERT_CONTACT_PHONE_VISIBLE:false}
   # 限流：memory 单机（默认，够开发）；jdbc 计数落库，多实例共享同一份配额。
   # 固定窗口，每请求一次 upsert；真正的生产方案通常是网关或 Redis，这里是没有中间件时的退路。
   rate-limit:

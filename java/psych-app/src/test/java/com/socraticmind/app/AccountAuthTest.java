@@ -301,17 +301,20 @@ class AccountAuthTest {
         String accountToken = register(null, email, "contact-password", null).getHeaders().getFirst(TOKEN);
 
         Map<String, Object> saved = putOk("/api/auth/contact", accountToken,
-                "{\"name\":\" 小周 \",\"phone\":\"138-0000-1111 转 12\",\"relation\":\"室友\"}");
+                "{\"name\":\" 小周 \",\"phone\":\"138-0000-1111 转 12\",\"relation\":\"室友\",\"notifyConsent\":true}");
         assertEquals("小周", saved.get("name"));
         assertTrue(String.valueOf(saved.get("phone")).contains("138-0000-1111"),
                 "只保留数字与常见分隔符，去掉无关字符");
         assertEquals("室友", saved.get("relation"));
+        assertNotNull(saved.get("consentAt"), "勾选即预授权，返回里要带上授权时间");
 
         Map<String, Object> read = getOk("/api/auth/contact", accountToken);
         assertEquals("小周", read.get("name"), "重新读取时应当拿到保存过的联系人");
+        assertNotNull(read.get("consentAt"), "预授权要在下一次登录后仍然有效");
 
         putOk("/api/auth/contact", accountToken, "{}");
         assertNull(getOk("/api/auth/contact", accountToken).get("name"), "传空即清空");
+        assertNull(getOk("/api/auth/contact", accountToken).get("consentAt"), "清空联系人即撤回预授权");
 
         assertEquals(HttpStatus.UNAUTHORIZED,
                 get("/api/auth/contact", null).getStatusCode(), "未登录不能读写联系人");

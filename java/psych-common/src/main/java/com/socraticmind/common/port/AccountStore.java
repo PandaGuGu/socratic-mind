@@ -39,7 +39,20 @@ public interface AccountStore {
      */
     Optional<EmergencyContact> findContact(String accountId);
 
-    void saveContact(String accountId, EmergencyContact contact);
+    /**
+     * 账号上的预授权时间：用户在账号页明确勾过"危机时可以用这个号码通知他"。
+     *
+     * 它只在开新会话时被复制到会话，之后以会话上的授权为准。
+     * 账号上改号码即清空——旧同意不能再指向一个新的号码。
+     */
+    Optional<Instant> contactConsentAt(String accountId);
+
+    void saveContact(String accountId, EmergencyContact contact, Instant consentAt);
+
+    /** 不带授权的保存：等价于撤回预授权。 */
+    default void saveContact(String accountId, EmergencyContact contact) {
+        saveContact(accountId, contact, null);
+    }
 
     /**
      * 注销：删除账号本身。会话不跟着删——它们的第一归属是设备（ADR-0009），

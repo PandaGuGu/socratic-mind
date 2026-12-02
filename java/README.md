@@ -18,7 +18,7 @@ Maven 多模块（模块化单体）。结构与依赖方向见 [模块与技术
 | `psych-knowledge` | Markdown 解析、父子块切分、证据抽取 |
 | `psych-rag` | 混合检索、RRF、重排、引用校验、提示词 |
 | `psych-agent` | `CbtFlow`、安全分流、流程/规则/参数配置 |
-| `psych-infrastructure` | 存储（内存 / JDBC）、模型（桩 / HTTP）、输出闸门 |
+| `psych-infrastructure` | 存储（内存 / MyBatis）、模型（桩 / HTTP）、输出闸门 |
 | `psych-app` | 启动入口、REST、页面、种子数据、账号与审核 |
 
 依赖只向下：`app → agent / infrastructure → knowledge / rag / session → common`。
@@ -43,7 +43,7 @@ java -jar psych-app/target/psych-app-0.8.0.jar --server.port=8099 --spring.profi
 | 档位 | 存储 | 模型 | 用途 |
 |-|-|-|-|
 | 默认 | 内存 | 桩 | 只验证流程，重启即清空 |
-| `h2` | H2 文件 | 宿主 Ollama | 单机验收、验证重启存活；知识库仍走内存 |
+| `h2` | H2 文件（MyBatis） | 宿主 Ollama | 单机验收、验证重启存活；知识库仍走内存 |
 | `h2,stub` | H2 文件 | 桩 | 完全离线 |
 | `pg` | PostgreSQL + pgvector | 可配 | 生产形态 |
 | `http` | 依前两者 | OpenAI 兼容 | 接云端模型（`psych.ai.*`） |

@@ -76,7 +76,9 @@ public class AuthController {
 
     public record ContactRequest(@Size(max = 32) String name,
                                  @Size(max = 32) String phone,
-                                 @Size(max = 16) String relation) {
+                                 @Size(max = 16) String relation,
+                                 /** 勾选即预授权：以后开新会话时，危机时可以用这个号码通知对方。 */
+                                 Boolean notifyConsent) {
     }
 
     public record RecoverRequest(@NotBlank @Size(max = 254) String email,
@@ -164,21 +166,22 @@ public class AuthController {
      * 会话内仍可单独改，互不覆盖。返回空对象表示没填过。
      */
     @GetMapping("/contact")
-    public EmergencyContact contact(@RequestHeader(value = USER_TOKEN_HEADER, required = false) String token) {
+    public AuthService.ContactView contact(@RequestHeader(value = USER_TOKEN_HEADER, required = false) String token) {
         UserTokenService.Identity who = tokens.verifyIdentity(token)
                 .orElseThrow(() -> new UnauthorizedException("请先登录"));
         return auth.contact(who);
     }
 
-    /** 保存账号级紧急联系人。传空值即清空；只做字符清洗，不做格式校验。 */
+    /** 保存账号级紧急联系人。传空值即清空；notifyConsent=true 表示预授权危机时通知。 */
     @PutMapping("/contact")
-    public EmergencyContact saveContact(
+    public AuthService.ContactView saveContact(
             @RequestHeader(value = USER_TOKEN_HEADER, required = false) String token,
             @Valid @RequestBody ContactRequest request) {
         UserTokenService.Identity who = tokens.verifyIdentity(token)
                 .orElseThrow(() -> new UnauthorizedException("请先登录"));
         return auth.saveContact(who,
-                new EmergencyContact(request.name(), request.phone(), request.relation()));
+                new EmergencyContact(request.name(), request.phone(), request.relation()),
+                Boolean.TRUE.equals(request.notifyConsent()) ? Instant.now() : null);
     }
 
     /**

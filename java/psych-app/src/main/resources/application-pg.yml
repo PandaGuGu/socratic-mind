@@ -42,7 +42,7 @@ psych:
       connection-timeout-ms: ${PSYCH_DB_POOL_TIMEOUT_MS:5000}
   # 会话域落库：与知识库共用同一个数据源，但开关独立（可只持久化会话）
   session:
-    store: jdbc
+    store: mybatis
   # 本地 compose 档默认打开控制台；上生产请关掉或换令牌
   internal:
     enabled: true

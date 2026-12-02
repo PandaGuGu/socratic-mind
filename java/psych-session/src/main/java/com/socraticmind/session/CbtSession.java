@@ -63,6 +63,15 @@ public class CbtSession {
     private String contactPhone;
     private String contactRelation;
 
+    /**
+     * 用户对"危机时联系这个人"的授权时间。
+     *
+     * 两个来源：账号页的预授权（开新会话时复制一次）与危机卡片上的当场授权。
+     * 复制之后以会话上的时间为准：在卡片上取消勾选就撤回，改号码也会撤回。
+     * 它是"安全计划"而不是默认同意——没这个时间，系统只能回显号码、生成一段可复制的文案。
+     */
+    private Instant contactConsentAt;
+
     /** 危机事件的处置时间：后台点过"已联系"才写，没写就是待处理。 */
     private Instant safetyAckAt;
     private String safetyAckBy;
@@ -163,7 +172,27 @@ public class CbtSession {
         this.contactName = name;
         this.contactPhone = phone;
         this.contactRelation = relation;
+        // 改号码即撤回上一次的授权：新号码还没来得及被同意，不能沿用旧同意。
+        this.contactConsentAt = null;
         updatedAt = Instant.now();
+    }
+
+    public Instant contactConsentAt() { return contactConsentAt; }
+
+    /** 授权只有一个入口：用户自己勾选或按下通知。传 null 表示撤回。 */
+    public void setContactConsent(Instant at) {
+        this.contactConsentAt = at;
+        updatedAt = Instant.now();
+    }
+
+    /** 从库里读回：授权时间属于历史事实，不能刷新 updatedAt。 */
+    public void restoreContactConsent(Instant at) {
+        this.contactConsentAt = at;
+    }
+
+    /** 自动通知的前提：有号码，且用户在这个会话里明确授权过。 */
+    public boolean contactNotifiable() {
+        return contactPhone != null && !contactPhone.isBlank() && contactConsentAt != null;
     }
 
     public boolean hasContact() {

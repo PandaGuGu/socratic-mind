@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Socratic Mind · 量表报告</title>
+<link rel="stylesheet" href="./report.css">
+</head>
+<body>
+
+<main class="page" id="page">
+  <header class="head">
+    <p class="kicker">自评量表报告</p>
+    <h1 id="title">—</h1>
+    <p class="meta" id="meta"></p>
+  </header>
+
+  <section class="block" id="measureBlock">
+    <h2><span class="num">一</span>测量</h2>
+    <p class="score"><span id="total">—</span><span class="max" id="max"></span></p>
+    <p class="band" id="band"></p>
+    <p class="delta" id="delta" hidden></p>
+    <p class="evidence" id="evidence"></p>
+  </section>
+
+  <section class="block" id="trendBlock">
+    <h2><span class="num">二</span>轨迹</h2>
+    <p class="hint">圆圈是量表总分，折线是你自己点的情绪刻度。两者各自归一化后画在一起，
+      不能互相换算——一个衡量最近两周的感受，一个记录当下的那一刻。</p>
+    <div class="chart" id="chart" aria-hidden="true"></div>
+    <p class="legend"><i class="dot score"></i>量表总分　<i class="dot mood"></i>情绪刻度（0–10）</p>
+  </section>
+
+  <section class="block" id="itemsBlock">
+    <h2><span class="num">三</span>逐题</h2>
+    <ol class="items" id="items"></ol>
+  </section>
+
+  <section class="block boundary">
+    <h2><span class="num">四</span>边界</h2>
+    <p>这是一份<strong>自评</strong>量表：分数来自填表人自己的判断，不是诊断，也不代表疗效。
+      分档阈值来自量表原始文献，不是本系统设定的。</p>
+    <p>如果这些数字让你不安，或你只是想找人说说：<strong>12356</strong>（全国心理援助热线），
+      或你所在地区的心理援助热线；有具体计划或已受伤请拨 <strong>120</strong>。</p>
+    <p class="fine">本报告由系统按作答直接计算，未经模型改写。链接一次性有效，打开即失效。</p>
+  </section>
+
+  <p class="foot" id="foot"></p>
+</main>
+
+<div class="dead" id="dead" hidden>
+  <h1>这份报告已经打不开了</h1>
+  <p>分享链接只能打开一次，也可能已经过期或被本人撤回。三者我们不区分，这是刻意的。</p>
+  <p>如果你需要这份记录，请让当事人重新生成一次链接。</p>
+</div>
+
+<script src="./report.js"></script>
+</body>
+</html>

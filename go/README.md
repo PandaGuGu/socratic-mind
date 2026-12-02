@@ -1,6 +1,6 @@
 # Socratic Mind · Go 全量版
 
-`java/` 那份 Spring Boot 实现的完整移植：**112 条路由全部实现**，跑同一份配置、同一套静态页面、
+`java/` 那份 Spring Boot 实现的完整移植：**v0.8.0 的 112 条路由全部实现**（v0.9.2 的告警链路尚未移植，见文末差异），跑同一份配置、同一套静态页面、
 同一套接口契约、同一套 SQLite 表结构。并排放着看——同样的业务约束，换成 Go 要写多少、绕多少。
 
 ```
@@ -153,7 +153,7 @@ Go 的包不能循环依赖，按"依赖方向"合并成 8 个更实在。
 
 ```bash
 go test ./...                      # 18 项：状态机、安全、幂等、词库、引用、校验
-python scripts/route_diff.py       # 路由：112 条逐条比对
+python scripts/route_diff.py       # 路由：原有 112 条逐条比对（v0.9.2 新增项会显示为 Java 独有）
 python scripts/parity.py           # 契约：Go:18100 vs Java:19099 逐字段
 python scripts/page_contract.py    # 页面：按页面真实提交/读取的字段跑一遍
 python scripts/admin_flow.py       # 权限：成员登录→越权被拒→审核→可检索→留痕
@@ -231,6 +231,9 @@ CBT 闭环    通过
    画出更复杂的图需要先放宽这里。
 8. **闸门审计只记"哪条规则拦了什么"，不含模型原文**：留原文会把被拦下的不当内容也存进库，
    这里刻意只存规则名与摘要。
+9. **危机告警与联系人授权通知只有 Java 版**：`POST /api/cbt/sessions/{id}/notify-contact`、
+   后台 `GET /api/internal/alerts` 与 `crisis_alert*` 两张表尚未在 Go 侧实现；
+   Go 版的危机卡片仍停在"回显联系人 + 可复制文案"。这是一条完整的能力缺口，不是字段差异。
 
 ## 一句话
 

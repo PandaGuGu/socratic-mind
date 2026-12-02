@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Socratic Mind · 量表</title>
+<link rel="stylesheet" href="./assessment.css">
+<link rel="stylesheet" href="./pages.css">
+</head>
+<body>
+
+<header class="top">
+  <a class="back" href="/room/" aria-label="回到房间">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"></path></svg>
+    <span>房间</span>
+  </a>
+  <h1>量表</h1>
+  <p class="lede">这里只有自评量表：你自己打分，系统算总分与档位。
+    <strong>不是诊断，也不给建议。</strong>记录、趋势与报告都在这一页。</p>
+</header>
+
+<main class="sheet">
+
+  <section class="block" id="startBlock">
+    <h2><span class="num">一</span>开始一份</h2>
+    <div class="picks" id="picks" aria-live="polite"></div>
+    <fieldset class="purpose">
+      <legend>这次是</legend>
+      <label><input type="radio" name="purpose" value="standalone" checked> 只是看看</label>
+      <label><input type="radio" name="purpose" value="pre"> 开始之前（基线）</label>
+      <label><input type="radio" name="purpose" value="post"> 结束之后（对照）</label>
+    </fieldset>
+    <p class="hint">前后测按这两次配对算差值；"只是看看"不参与配对。</p>
+    <div class="actions">
+      <button class="btn primary" id="btnStart" type="button" disabled>开始作答</button>
+    </div>
+  </section>
+
+  <section class="block" id="moodBlock">
+    <h2><span class="num">二</span>此刻的状态</h2>
+    <p class="hint">0 很糟，10 还好。点一个数字就记一条——不需要正在对话，也不进任何结论。</p>
+    <div class="moodscale" id="moodScale" role="group" aria-label="此刻的情绪，0 到 10"></div>
+    <p class="hint" id="moodNote" hidden></p>
+  </section>
+
+  <section class="block" id="recordsBlock">
+    <h2><span class="num">三</span>我的记录</h2>
+    <ul class="records" id="records"></ul>
+    <p class="hint" id="recordsNote" hidden>这台设备上还没有提交过的量表。</p>
+  </section>
+
+  <section class="block" id="trendBlock">
+    <h2><span class="num">四</span>最近 30 天</h2>
+    <p class="hint">圆点是你自己点的情绪分（0–10），竖线是量表总分（按各自满分归一化）。
+      两种东西不能互相换算，所以只放在同一根时间轴上，不合成一条线。</p>
+    <div class="chart" id="chart"></div>
+    <p class="legend"><i class="key dot"></i>情绪自评　<i class="key tick"></i>量表总分</p>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <p>自评量表 · 不诊断 · 不替代治疗。危机时请拨 12356（心理援助）或 120（急救）。</p>
+</footer>
+
+<script src="./app.js"></script>
+<script src="./home.js"></script>
+</body>
+</html>

@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+  会话主表。列清单只写一次，避免 INSERT 与 SELECT 的列顺序/列名各错一处。
+
+  没有 resultMap：mapUnderscoreToCamelCase 已开，行对象字段与列一一对应。
+  也没有 <cache>：会话状态由应用层显式 save，二级缓存会让"刚确认完刷新还是旧的"。
+-->
+<mapper namespace="com.socraticmind.infrastructure.mybatis.mapper.CbtSessionMapper">
+
+    <sql id="columns">
+        id, thread_id, user_id, account_id, stage, awaiting_user, safety_status, safety_reason,
+        target_problem, situation, automatic_thought, emotions, evidence_for, evidence_against,
+        candidate_thought, user_confirmed_thought, intervention_type, action_plan, action_result,
+        summary, pending_question, mood_points, distortions, contact_name, contact_phone,
+        contact_relation, contact_consent_at, safety_ack_at, safety_ack_by, created_at, updated_at
+    </sql>
+
+    <update id="update">
+        UPDATE cbt_session SET
+            thread_id = #{threadId}, user_id = #{userId}, account_id = #{accountId},
+            stage = #{stage}, awaiting_user = #{awaitingUser},
+            safety_status = #{safetyStatus}, safety_reason = #{safetyReason},
+            target_problem = #{targetProblem}, situation = #{situation},
+            automatic_thought = #{automaticThought}, emotions = #{emotions},
+            evidence_for = #{evidenceFor}, evidence_against = #{evidenceAgainst},
+            candidate_thought = #{candidateThought}, user_confirmed_thought = #{userConfirmedThought},
+            intervention_type = #{interventionType}, action_plan = #{actionPlan},
+            action_result = #{actionResult}, summary = #{summary},
+            pending_question = #{pendingQuestion}, mood_points = #{moodPoints},
+            distortions = #{distortions}, contact_name = #{contactName},
+            contact_phone = #{contactPhone}, contact_relation = #{contactRelation},
+            contact_consent_at = #{contactConsentAt},
+            safety_ack_at = #{safetyAckAt}, safety_ack_by = #{safetyAckBy},
+            created_at = #{createdAt}, updated_at = #{updatedAt}
+        WHERE id = #{id}
+    </update>
+
+    <insert id="insert">
+        INSERT INTO cbt_session (<include refid="columns"/>)
+        VALUES (#{id}, #{threadId}, #{userId}, #{accountId}, #{stage}, #{awaitingUser},
+                #{safetyStatus}, #{safetyReason}, #{targetProblem}, #{situation},
+                #{automaticThought}, #{emotions}, #{evidenceFor}, #{evidenceAgainst},
+                #{candidateThought}, #{userConfirmedThought}, #{interventionType},
+                #{actionPlan}, #{actionResult}, #{summary}, #{pendingQuestion},
+                #{moodPoints}, #{distortions}, #{contactName}, #{contactPhone},
+                #{contactRelation}, #{contactConsentAt}, #{safetyAckAt}, #{safetyAckBy},
+                #{createdAt}, #{updatedAt})
+    </insert>
+
+    <select id="findById" resultType="com.socraticmind.infrastructure.mybatis.row.CbtSessionRow">
+        SELECT <include refid="columns"/> FROM cbt_session WHERE id = #{id}
+    </select>
+
+    <select id="findIdsByUser" resultType="java.lang.String">
+        SELECT id FROM cbt_session
+        <if test="userId != null">WHERE user_id = #{userId}</if>
+        ORDER BY created_at DESC
+    </select>
+
+    <sql id="ownerWhere">
+        <where>
+            <choose>
+                <when test="accountId != null">account_id = #{accountId}</when>
+                <otherwise>user_id = #{userId}</otherwise>
+            </choose>
+        </where>
+    </sql>
+
+    <select id="findIdsVisible" resultType="java.lang.String">
+        SELECT id FROM cbt_session
+        <include refid="ownerWhere"/>
+        ORDER BY created_at DESC
+    </select>
+
+    <!--
+      游标是 (created_at, id) 而不是单一时间：同一毫秒建了两轮时，只按时间翻页会漏掉一轮。
+      LIMIT 放在过滤之后，保证"这一页不满"与"还有下一页"不会同时成立。
+    -->
+    <select id="findIdsVisiblePage" resultType="java.lang.String">
+        SELECT id FROM cbt_session
+        <where>
+            <choose>
+                <when test="accountId != null">account_id = #{accountId}</when>
+                <otherwise>user_id = #{userId}</otherwise>
+            </choose>
+            <if test="beforeAt != null">
+                AND (created_at &lt; #{beforeAt} OR (created_at = #{beforeAt} AND id &lt; #{beforeId}))
+            </if>
+        </where>
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="findIdsVisibleCbt" resultType="java.lang.String">
+        SELECT id FROM cbt_session
+        <where>
+            <choose>
+                <when test="accountId != null">account_id = #{accountId}</when>
+                <otherwise>user_id = #{userId}</otherwise>
+            </choose>
+            AND stage &lt;&gt; 'FREE'
+        </where>
+        ORDER BY created_at DESC
+    </select>
+
+    <select id="findIdsVisibleCbtPage" resultType="java.lang.String">
+        SELECT id FROM cbt_session
+        <where>
+            <choose>
+                <when test="accountId != null">account_id = #{accountId}</when>
+                <otherwise>user_id = #{userId}</otherwise>
+            </choose>
+            AND stage &lt;&gt; 'FREE'
+            <if test="beforeAt != null">
+                AND (created_at &lt; #{beforeAt} OR (created_at = #{beforeAt} AND id &lt; #{beforeId}))
+            </if>
+        </where>
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="countClaimable" resultType="int">
+        SELECT COUNT(*) FROM cbt_session WHERE user_id = #{userId} AND account_id IS NULL
+    </select>
+
+    <!-- 只认领空归属的：同一台设备换人登录，上一个人的记录不会被第二个人接手。 -->
+    <update id="claim">
+        UPDATE cbt_session SET account_id = #{accountId}
+        WHERE user_id = #{userId} AND account_id IS NULL
+    </update>
+
+    <update id="releaseAccount">
+        UPDATE cbt_session SET account_id = NULL WHERE account_id = #{accountId}
+    </update>
+</mapper>

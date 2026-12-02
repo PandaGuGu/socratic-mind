@@ -6,7 +6,7 @@
   <parent>
     <groupId>com.socraticmind</groupId>
     <artifactId>psych-assistant</artifactId>
-    <version>0.8.0</version>
+    <version>0.9.2</version>
   </parent>
   <artifactId>psych-infrastructure</artifactId>
   <name>psych-infrastructure</name>
@@ -28,6 +28,24 @@
     <dependency>
       <groupId>org.springframework</groupId>
       <artifactId>spring-jdbc</artifactId>
+    </dependency>
+    <!--
+      SSM 的 M：MyBatis 只做 SQL 映射，不接管事务与装配。
+      不引 mybatis-spring-boot-starter，而是手写 SqlSessionFactoryBean + @MapperScan：
+      1. 启动路径少一层自动配置，出错时堆栈能直接指到 Mapper；
+      2. 数据源已经由 PostgresConfig 显式装配（内存档没有 DataSource），
+         starter 的自动配置反而要用 exclude 关掉；
+      3. 这三行配置就是 SSM 里 applicationContext.xml 的那几行，答辩时能逐行讲清楚。
+    -->
+    <dependency>
+      <groupId>org.mybatis</groupId>
+      <artifactId>mybatis</artifactId>
+      <version>3.5.19</version>
+    </dependency>
+    <dependency>
+      <groupId>org.mybatis</groupId>
+      <artifactId>mybatis-spring</artifactId>
+      <version>3.0.6</version>
     </dependency>
     <!-- 生产连接池：DriverManagerDataSource 每次开新连接，并发下会把 PG 打满 -->
     <dependency>

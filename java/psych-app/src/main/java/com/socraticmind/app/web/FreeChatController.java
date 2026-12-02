@@ -2,6 +2,7 @@ package com.socraticmind.app.web;
 
 import com.socraticmind.agent.config.RuntimeLimitsStore;
 import com.socraticmind.agent.free.FreeChatFlow;
+import com.socraticmind.app.alert.CrisisAlertService;
 import com.socraticmind.app.security.UserTokenService;
 import com.socraticmind.app.web.support.ConflictException;
 import com.socraticmind.app.web.support.NotFoundException;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Duration;
@@ -50,15 +52,18 @@ public class FreeChatController {
     private final AccountStore accounts;
     private final RateLimitPort limiter;
     private final RuntimeLimitsStore limits;
+    private final CrisisAlertService alerts;
 
     public FreeChatController(FreeChatFlow flow, CbtSessionStore store, UserTokenService tokens,
-                              AccountStore accounts, RateLimitPort limiter, RuntimeLimitsStore limits) {
+                              AccountStore accounts, RateLimitPort limiter, RuntimeLimitsStore limits,
+                              CrisisAlertService alerts) {
         this.flow = flow;
         this.store = store;
         this.tokens = tokens;
         this.accounts = accounts;
         this.limiter = limiter;
         this.limits = limits;
+        this.alerts = alerts;
     }
 
     public record SayRequest(
@@ -141,7 +146,33 @@ public class FreeChatController {
         if (!limiter.allow("free:" + who.userId(), limits.get().freePerMinute(), Duration.ofMinutes(1))) {
             throw new TooManyRequestsException("说得有点快，缓一下再继续");
         }
-        return FreeView.of(flow.say(id, request.message()), 2);
+        FreeChatFlow.FreeTurn turn = flow.say(id, request.message());
+        // 门外与屋里共用同一套告警：不能因为"没有步骤"就少一条通知。
+        if ("hold".equals(turn.safetyStatus()) || "review".equals(turn.safetyStatus())) {
+            alerts.observe(id);
+        }
+        return FreeView.of(turn, 2);
+    }
+
+    /**
+     * 明确"开一段新的"。
+     *
+     * <p>与 {@link #start} 的区别只在语义：start 会接着上一段（点门回来接着聊），
+     * new 一定新开。以前没有这个区分，于是"想换个话题"只能把旧的那段聊到停——
+     * 而停下来要靠触发安全规则，这显然不对。
+     */
+    @PostMapping("/new")
+    public ResponseEntity<FreeView> create(
+            @RequestHeader(value = USER_TOKEN_HEADER, required = false) String token) {
+        UserTokenService.Identity identity = tokens.verifyIdentity(token).orElse(null);
+        boolean fresh = identity == null;
+        if (fresh) identity = UserTokenService.Identity.device(tokens.newUserId());
+        else checkAccount(identity);
+
+        FreeView created = FreeView.of(flow.start(identity.userId(), identity.accountId()));
+        return ResponseEntity.ok()
+                .header(USER_TOKEN_HEADER, fresh ? tokens.issue(identity.userId()) : token)
+                .body(created);
     }
 
     /** 刷新页面后接着上一段：没有就返回 404，前端照常从"走到门外"开始。 */
@@ -162,6 +193,54 @@ public class FreeChatController {
         CbtSession session = store.find(id).orElseThrow(() -> new NotFoundException("这段对话不存在"));
         return new FreeView(session.id(), null, FreeChatFlow.STATUS_OPEN, session.safetyStatus(),
                 null, null, session.messages().stream().map(MessageView::of).toList());
+    }
+
+    /** 门外的一段对话在列表里长什么样。 */
+    public record ThreadView(String id, String title, String preview, int turns,
+                             String status, String updatedAt) {
+    }
+
+    /**
+     * 门外记录：这一段说过的话。
+     *
+     * <p>标题取**第一句我说的话**，不是模型总结的——总结会随模型版本漂移，
+     * 而"我当时是怎么开口的"是这段对话最可辨认的东西。
+     *
+     * <p>只列 {@code stage = FREE} 的会话：屋里那五步不是"门外记录"，
+     * 混进来会让人以为门外也能接着走流程。
+     */
+    @GetMapping("/sessions")
+    public List<ThreadView> sessions(
+            @RequestHeader(value = USER_TOKEN_HEADER, required = false) String token,
+            @RequestParam(defaultValue = "30") int limit) {
+        UserTokenService.Identity who = identity(token);
+        int capped = Math.min(Math.max(limit, 1), 100);
+
+        return store.findVisible(who.userId(), who.accountId()).stream()
+                .filter(s -> s.stage() == CbtStage.FREE)
+                .sorted((a, b) -> {
+                    var left = a.updatedAt() == null ? a.createdAt() : a.updatedAt();
+                    var right = b.updatedAt() == null ? b.createdAt() : b.updatedAt();
+                    return right == null ? -1 : (left == null ? 1 : right.compareTo(left));
+                })
+                .limit(capped)
+                .map(s -> {
+                    List<CbtMessage> messages = s.messages();
+                    String title = messages.stream()
+                            .filter(m -> "user".equals(m.role()))
+                            .map(CbtMessage::content)
+                            .filter(c -> c != null && !c.isBlank())
+                            .findFirst()
+                            .map(c -> c.length() > 28 ? c.substring(0, 28) + "…" : c)
+                            .orElse("（还没说话）");
+                    String last = messages.isEmpty() ? "" : messages.get(messages.size() - 1).content();
+                    String preview = last == null ? "" : (last.length() > 42 ? last.substring(0, 42) + "…" : last);
+                    var at = s.updatedAt() == null ? s.createdAt() : s.updatedAt();
+                    return new ThreadView(s.id(), title, preview, messages.size() / 2,
+                            "hold".equals(s.safetyStatus()) ? "hold" : "open",
+                            at == null ? null : at.toString());
+                })
+                .toList();
     }
 
     private UserTokenService.Identity identity(String token) {

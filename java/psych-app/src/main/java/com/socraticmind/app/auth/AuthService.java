@@ -230,21 +230,38 @@ public class AuthService {
         return new Result(token, account, pending, recoveryCode);
     }
 
+    /**
+     * 账号联系人 + 预授权状态。
+     *
+     * 预授权是"安全计划"：用户在账号页明确勾过，开新会话时带过去一次；
+     * 之后以会话上的授权为准，随时可以在危机卡片上撤回。
+     */
+    public record ContactView(String name, String phone, String relation, java.time.Instant consentAt) {
+        static ContactView of(EmergencyContact contact, java.time.Instant consentAt) {
+            EmergencyContact c = contact == null ? EmergencyContact.EMPTY : contact;
+            return new ContactView(c.name(), c.phone(), c.relation(), consentAt);
+        }
+    }
+
     /** 读取账号上保存的紧急联系人；没填过返回空对象。 */
-    public EmergencyContact contact(UserTokenService.Identity who) {
+    public ContactView contact(UserTokenService.Identity who) {
         Account account = requireAccount(who);
-        return accounts.findContact(account.id()).orElse(EmergencyContact.EMPTY);
+        EmergencyContact contact = accounts.findContact(account.id()).orElse(EmergencyContact.EMPTY);
+        return ContactView.of(contact, accounts.contactConsentAt(account.id()).orElse(null));
     }
 
     /**
-     * 保存账号级紧急联系人。传空对象即清空。
+     * 保存账号级紧急联系人。传空对象即清空；不传 consentAt 等于撤回预授权
+     * （改号码会顺带撤回：旧同意不能指向一个新号码）。
      * 只做字符清洗，不做格式校验：留联系方式这件事不该被校验规则挡住。
      */
-    public EmergencyContact saveContact(UserTokenService.Identity who, EmergencyContact contact) {
+    public ContactView saveContact(UserTokenService.Identity who, EmergencyContact contact,
+                                   java.time.Instant consentAt) {
         Account account = requireAccount(who);
         EmergencyContact clean = contact == null ? EmergencyContact.EMPTY : contact.sanitized();
-        accounts.saveContact(account.id(), clean);
-        return clean;
+        java.time.Instant consent = clean.absent() ? null : consentAt;
+        accounts.saveContact(account.id(), clean, consent);
+        return ContactView.of(clean, consent);
     }
 
     /**

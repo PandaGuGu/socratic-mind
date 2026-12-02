@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+  告警与投递。
+  (session_id, kind) 的唯一索引是幂等的落点：并发两条命中同一规则时，
+  第二条 INSERT 会撞唯一键，适配器捕获后回读第一条——不靠应用层先查后插。
+-->
+<mapper namespace="com.socraticmind.infrastructure.mybatis.mapper.CrisisAlertMapper">
+
+    <sql id="columns">
+        id, session_id, user_id, account_id, kind, rule, reason, status,
+        acked_by, acked_at, created_at
+    </sql>
+
+    <select id="findById" resultType="com.socraticmind.infrastructure.mybatis.row.CrisisAlertRow">
+        SELECT <include refid="columns"/> FROM crisis_alert WHERE id = #{id}
+    </select>
+
+    <select id="findBySessionAndKind" resultType="com.socraticmind.infrastructure.mybatis.row.CrisisAlertRow">
+        SELECT <include refid="columns"/> FROM crisis_alert
+        WHERE session_id = #{sessionId} AND kind = #{kind}
+    </select>
+
+    <select id="findRecent" resultType="com.socraticmind.infrastructure.mybatis.row.CrisisAlertRow">
+        SELECT <include refid="columns"/> FROM crisis_alert
+        ORDER BY created_at DESC
+        LIMIT #{limit}
+    </select>
+
+    <insert id="insert">
+        INSERT INTO crisis_alert (id, session_id, user_id, account_id, kind, rule, reason,
+                                  status, acked_by, acked_at, created_at)
+        VALUES (#{id}, #{sessionId}, #{userId}, #{accountId}, #{kind}, #{rule}, #{reason},
+                #{status}, #{ackedBy}, #{ackedAt}, #{createdAt})
+    </insert>
+
+    <update id="ack">
+        UPDATE crisis_alert SET status = 'ACKED', acked_by = #{by}, acked_at = #{at}
+        WHERE id = #{id}
+    </update>
+
+    <sql id="deliveryColumns">
+        id, alert_id, channel, target_key, target_masked, trigger_kind, status,
+        attempts, last_error, created_at, updated_at
+    </sql>
+
+    <select id="findDelivery" resultType="com.socraticmind.infrastructure.mybatis.row.AlertDeliveryRow">
+        SELECT <include refid="deliveryColumns"/> FROM crisis_alert_delivery
+        WHERE alert_id = #{alertId} AND channel = #{channel}
+          AND target_key = #{targetKey} AND trigger_kind = #{trigger}
+    </select>
+
+    <insert id="insertDelivery">
+        INSERT INTO crisis_alert_delivery (id, alert_id, channel, target_key, target_masked,
+                                           trigger_kind, status, attempts, last_error,
+                                           created_at, updated_at)
+        VALUES (#{id}, #{alertId}, #{channel}, #{targetKey}, #{targetMasked},
+                #{triggerKind}, #{status}, #{attempts}, #{lastError}, #{createdAt}, #{updatedAt})
+    </insert>
+
+    <update id="updateDelivery">
+        UPDATE crisis_alert_delivery SET status = #{status}, attempts = #{attempts},
+                                        last_error = #{lastError}, updated_at = #{updatedAt}
+        WHERE id = #{id}
+    </update>
+
+    <select id="findDeliveries" resultType="com.socraticmind.infrastructure.mybatis.row.AlertDeliveryRow">
+        SELECT <include refid="deliveryColumns"/> FROM crisis_alert_delivery
+        WHERE alert_id = #{alertId}
+        ORDER BY updated_at DESC
+    </select>
+</mapper>

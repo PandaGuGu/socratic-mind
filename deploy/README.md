@@ -104,6 +104,12 @@ bash scripts/stack.sh up --edge    # 其他平台
 | 数据卷 | `pgdata`、`appconfig` | `docker volume ls \| grep socratic-mind` |
 
 `appconfig` 存后台改过的规则、话术、流程参数：容器重建不丢，`reset` 才清。
+
+> **卷会盖住镜像里的同名目录。** `appconfig:/app/config` 首次启动时从镜像初始化一次，
+> 之后再往镜像里加 `config/` 下的新文件（比如 `config/instruments/`）是进不去的，
+> 表现是"功能明明做了，页面里却是空的"，而且没有报错。
+> 因此随 jar 走的配置（量表定义）另存一份在 classpath：`classpath:instruments/*.json`，
+> 外部目录存在时以外置为准。新增这类"必须存在"的配置时，也照这个方式带一份进 jar。
 镜像自带一份 `java/config/*.json` 作为初始值。
 
 ### 模型
@@ -170,7 +176,7 @@ docker compose exec postgres psql -U psych -d psych -c "SELECT extversion FROM p
 名字与端口都错开，两档可同时存在。然后：
 
 ```bash
-java -jar java/psych-app/target/psych-app-0.8.0.jar \
+java -jar java/psych-app/target/psych-app-0.9.2.jar \
   --spring.profiles.active=pg \
   --psych.db.url=jdbc:postgresql://localhost:5432/psych
 ```

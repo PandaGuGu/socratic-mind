@@ -16,8 +16,6 @@ let SEEDS = [
   "和室友有点别扭，说不清",
   "就是睡不着，脑子停不下来"
 ];
-/** 情绪刻度与"关注"阈值：与后端 MoodScale 一致，接口到了就以接口为准。 */
-let MOOD = { min: 0, max: 10, watchAt: 3 };
 
 const S = {
   id: localStorage.getItem("sm-session") || null,
@@ -230,12 +228,6 @@ async function loadContent() {
     if (Array.isArray(data.stages) && data.stages.length) {
       STAGES = data.stages.map((x) => x.label);
     }
-    if (typeof data.moodMax === "number" && data.moodMax > data.moodMin) {
-      MOOD = { min: data.moodMin, max: data.moodMax, watchAt: data.moodWatchAt };
-      // 刻度变了，已画出来的按钮要重建
-      const scale = $("moodScale");
-      if (scale) scale.innerHTML = "";
-    }
     if (Array.isArray(data.roomSeeds) && data.roomSeeds.length) {
       SEEDS = data.roomSeeds;
     }
@@ -328,7 +320,6 @@ function showSlip(t, isStart) {
   focusNext();
 
   renderHint(t);
-  renderMood(t);
   renderCrisis(t);
 }
 
@@ -388,55 +379,6 @@ function renderHint(t) {
     + "不用急着承认或否认，先看看有没有不一样的情况。";
 }
 
-function renderMood(t) {
-  const row = $("moodRow");
-  const on = !S.safety && t.status !== "ended";
-  row.classList.toggle("on", on);
-  if (!on) return;
-  const scale = $("moodScale");
-  if (!scale.children.length) {
-    const span = Math.max(1, MOOD.max - MOOD.min);
-    scale.innerHTML = Array.from({ length: span + 1 }, (_, i) => {
-      const v = MOOD.min + i;
-      return '<button data-score="' + v + '" class="' + (v <= MOOD.watchAt ? "low" : "") + '">' + v + "</button>";
-    }).join("");
-  }
-  const scores = Array.isArray(t.moodSeries) ? t.moodSeries : [];
-  const last = scores.length ? scores[scores.length - 1] : null;
-  [...scale.children].forEach((b) => b.classList.toggle("on", Number(b.dataset.score) === last));
-  drawCurve(scores);
-}
-
-/** 一条细折线：只画用户自己给的分，不做平滑，不做预测。 */
-function drawCurve(scores) {
-  const svg = $("moodCurve");
-  if (scores.length < 2) { svg.innerHTML = ""; return; }
-  const w = 240, h = 34, pad = 2;
-  const pts = scores.map((s, i) => {
-    const x = pad + (i / (scores.length - 1)) * (w - pad * 2);
-    const y = h - pad - ((s - MOOD.min) / Math.max(1, MOOD.max - MOOD.min)) * (h - pad * 2);
-    return [x, y];
-  });
-  const d = pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" ");
-  svg.innerHTML = '<path d="' + d + '" fill="none" stroke="rgba(36,31,26,.45)" stroke-width="1"/>'
-    + pts.map((p) => '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1)
-      + '" r="1.8" fill="rgba(36,31,26,.55)"/>').join("");
-}
-
-async function logMood(score) {
-  if (!S.id || S.busy) return;
-  try {
-    const view = await api("/" + S.id + "/mood", jsonBody({ score }));
-    S.moods = view.moodSeries || [];
-    drawCurve(S.moods);
-    [...$("moodScale").children].forEach((b) =>
-      b.classList.toggle("on", Number(b.dataset.score) === score));
-    say(score <= 3 ? "记下了。" + score + " 分。要不要先停一下，缓口气？" : "记下了 · " + score + " 分");
-  } catch (e) {
-    say("没记上：" + e.message, 3000);
-  }
-}
-
 function maskPhone(phone) {
   if (!phone) return "";
   return phone.length >= 7 ? phone.slice(0, 3) + "****" + phone.slice(-2) : phone;
@@ -477,12 +419,16 @@ function renderCrisis(t, target, sessionId) {
     + '<textarea class="notice" id="noticeBox" readonly>' + esc(c.notice) + "</textarea>"
     + '<div class="btns">'
     + '<button class="primary" id="copyNotice">复制发给联系人的话</button>'
+    + (phone ? '<button id="notifyNow">现在通知他</button>' : "")
     + '<button id="toggleContact">' + (c.contactName ? "换一个联系人" : "留一个联系人") + "</button>"
     + "</div>"
+    + '<div class="nstate" id="notifyState"></div>'
     + '<div class="form" id="contactForm">'
     + '<input id="cName" placeholder="怎么称呼" maxlength="32" value="' + esc(c.contactName || "") + '">'
     + '<input id="cPhone" placeholder="手机号（可不填）" maxlength="32" value="' + esc(c.contactPhone || "") + '">'
     + '<input id="cRel" placeholder="关系，如室友" maxlength="16" value="' + esc(c.contactRelation || "") + '">'
+    + '<label class="consent"><input type="checkbox" id="cConsent"'
+    + (c.notifyConsent ? " checked" : "") + '> 危机时允许系统用这个号码通知他</label>'
     + '<button id="saveContact">存下</button>'
     + "</div>";
   card.classList.add("on");
@@ -501,21 +447,50 @@ function renderCrisis(t, target, sessionId) {
   $("toggleContact").addEventListener("click", () => $("contactForm").classList.toggle("on"));
   $("saveContact").addEventListener("click", async () => {
     try {
-      await api("/" + sid + "/contact", {
+      const r = await api("/" + sid + "/contact", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: $("cName").value.trim(),
           phone: $("cPhone").value.trim(),
-          relation: $("cRel").value.trim()
+          relation: $("cRel").value.trim(),
+          notifyConsent: $("cConsent").checked
         })
       });
       say("存下了。只有你自己看得见。");
-      $("contactForm").classList.remove("on");
+      // 重新画一次：号码从"没有"变成"有"时，"现在通知他"按钮才会出现。
+      if (r && r.crisis) renderCrisis({ crisis: r.crisis }, target, sid);
     } catch (e) {
       say("没存上：" + e.message, 3000);
     }
   });
+
+  // 「现在通知他」= 当事人自己按下，按下即授权。
+  // 文案不承诺"已经有人来了"：通道只证明消息发出去了，接没接住是另一件事。
+  const notifyBtn = $("notifyNow");
+  if (notifyBtn) {
+    notifyBtn.addEventListener("click", async () => {
+      notifyBtn.disabled = true;
+      $("notifyState").textContent = "正在发…";
+      try {
+        const r = await api("/" + sid + "/notify-contact", { method: "POST" });
+        if (r.status === "SENT") {
+          $("notifyState").textContent = "已经发出去了（" + (r.target || "联系人") + "）。对方收到的只有一句求助话，没有聊天内容。";
+          notifyBtn.textContent = "已通知";
+        } else if (r.status === "SKIPPED") {
+          $("notifyState").textContent = "服务器还没配置发送通道。用上面的电话直接联系，或复制下面的话发给他。";
+          notifyBtn.disabled = false;
+        } else {
+          $("notifyState").textContent = "这次没发出去" + (r.error ? "（" + r.error + "）" : "")
+            + "。可以再试一次，或用上面的电话直接联系。";
+          notifyBtn.disabled = false;
+        }
+      } catch (e) {
+        $("notifyState").textContent = "没发出去：" + e.message + "。可以再试一次，或用上面的电话直接联系。";
+        notifyBtn.disabled = false;
+      }
+    });
+  }
 }
 
 function esc(s) {
@@ -841,10 +816,6 @@ $("mic").addEventListener("click", () => {
   if (S.safety) return;
   toggleVoice(field, $("mic"));
 });
-$("moodScale").addEventListener("click", (e) => {
-  const b = e.target.closest("button[data-score]");
-  if (b) logMood(Number(b.dataset.score));
-});
 field.addEventListener("keydown", (e) => {
   if (e.key === "Enter") { e.preventDefault(); send(field.value); }
 });
@@ -970,7 +941,6 @@ async function endRound() {
     field.placeholder = "这一轮结束了";
     $("slipMeta").textContent = "这一轮结束";
     $("slipQ").textContent = t.response || "这一轮结束了。";
-    $("moodRow").classList.remove("on");
     $("hintRow").classList.remove("on");
     $("crisisCard").classList.remove("on");
     renderExit(true);
@@ -1005,7 +975,7 @@ $("reviewBtn").addEventListener("click", () => {
 const FREE_API = "/api/free";
 const world = $("world"), wlog = $("wlog"), wfield = $("wfield");
 const wsend = $("wsend"), wCrisis = $("wCrisis");
-const W = { id: localStorage.getItem("sm-free") || null, loaded: false, busy: false, stars: false };
+const W = { id: localStorage.getItem("sm-free") || null, loaded: false, busy: false, stars: false, threads: [] };
 
 /** 门外用自己的一套路径（/api/free），令牌与屋里共用一枚；超时与错误处理同一套。 */
 async function freeApi(path, options, timeoutMs) {
@@ -1074,6 +1044,107 @@ function appendWorld(role, text) {
   // 危机卡片常驻在 log 末尾，新消息一律插在它前面
   wlog.insertBefore(row, wCrisis);
   return row;
+}
+
+/* ---------- 门外记录：抽屉 ---------- */
+
+const wPanel = $("wPanel"), wHist = $("wHist"), wVeil = $("wPanelVeil");
+
+function togglePanel(open) {
+  if (open) {
+    wPanel.hidden = false;
+    wVeil.hidden = false;
+    requestAnimationFrame(() => wPanel.classList.add("on"));
+    wHist.setAttribute("aria-expanded", "true");
+    loadThreads();
+  } else {
+    wPanel.classList.remove("on");
+    wHist.setAttribute("aria-expanded", "false");
+    wVeil.hidden = true;
+    setTimeout(() => { if (!wPanel.classList.contains("on")) wPanel.hidden = true; }, 320);
+  }
+}
+
+/** 记录列表：标题取第一句我说的话，不取模型总结（总结会随模型版本漂移）。 */
+async function loadThreads() {
+  try {
+    W.threads = (await freeApi("/sessions?limit=30")) || [];
+    renderThreads();
+  } catch (e) {
+    $("wThreads").innerHTML = "<p class='wp-group'>读不到记录：" + escapeHtml(e.message) + "</p>";
+  }
+}
+
+function renderThreads() {
+  const box = $("wThreads");
+  if (!W.threads.length) {
+    box.innerHTML = "<p class='wp-group'>门外还没有过对话。</p>";
+    return;
+  }
+
+  const today = new Date().toDateString();
+  let out = "";
+  let shownToday = false, shownEarlier = false;
+
+  W.threads.forEach((t) => {
+    const at = t.updatedAt ? new Date(t.updatedAt) : null;
+    const isToday = at && !isNaN(at) && at.toDateString() === today;
+    if (isToday && !shownToday) { out += "<p class='wp-group'>今天</p>"; shownToday = true; }
+    if (!isToday && !shownEarlier) { out += "<p class='wp-group'>更早</p>"; shownEarlier = true; }
+    const time = at && !isNaN(at)
+      ? String(at.getHours()).padStart(2, "0") + ":" + String(at.getMinutes()).padStart(2, "0")
+      : "";
+    out += "<button class='wp-item" + (t.id === W.id ? " is-on" : "") + "' type='button' data-id='" +
+      escapeHtml(t.id) + "'><span class='t'>" + escapeHtml(t.title || "（没说话）") + "</span>" +
+      "<span class='m'>" + time + (t.status === "hold" ? " · 已暂停" : "") + "</span></button>";
+  });
+  box.innerHTML = out;
+
+  Array.prototype.forEach.call(box.querySelectorAll(".wp-item"), (btn) => {
+    btn.addEventListener("click", () => openThread(btn.getAttribute("data-id")));
+  });
+}
+
+async function openThread(id) {
+  try {
+    const data = await freeApi("/" + encodeURIComponent(id));
+    W.id = id;
+    localStorage.setItem("sm-free", id);
+    clearWorldLog();
+    (data.messages || []).forEach((m) => appendWorld(m.role, m.content));
+    const hold = data.safetyStatus === "hold";
+    wfield.disabled = hold;
+    wfield.placeholder = hold ? "这一段停了" : "想说什么就说什么";
+    $("wNew").hidden = !hold;
+    scrollWorld();
+    togglePanel(false);
+    if (!hold) wfield.focus();
+  } catch (e) {
+    say("没打开：" + e.message, 2800);
+  }
+}
+
+async function newThread() {
+  try {
+    const data = await freeApi("/new", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}"
+    }, TIMEOUT_READ);
+    W.id = data.sessionId;
+    localStorage.setItem("sm-free", W.id);
+    clearWorldLog();
+    (data.messages || []).forEach((m) => appendWorld(m.role, m.content));
+    wfield.disabled = false;
+    wfield.placeholder = "想说什么就说什么";
+    $("wNew").hidden = true;
+    scrollWorld();
+    togglePanel(false);
+    wfield.focus();
+    loadThreads();
+  } catch (e) {
+    say("没开成：" + e.message, 3000);
+  }
 }
 
 function scrollWorld() {
@@ -1155,12 +1226,22 @@ async function worldSay() {
     W.busy = false;
     wsend.disabled = Boolean(wfield.disabled);
     scrollWorld();
+    // 说完一句，记录里的标题/预览就变了；抽屉开着才刷新，避免每次发消息都多一个请求。
+    if (wPanel.classList.contains("on")) loadThreads();
   }
 }
 
 $("wBack").addEventListener("click", () => {
   showScene(room);
   if (S.id) slip.classList.remove("hidden");
+});
+
+wHist.addEventListener("click", () => togglePanel(!wPanel.classList.contains("on")));
+$("wPanelClose").addEventListener("click", () => togglePanel(false));
+wVeil.addEventListener("click", () => togglePanel(false));
+$("wPanelNew").addEventListener("click", newThread);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && wPanel.classList.contains("on")) togglePanel(false);
 });
 
 /**
@@ -1225,7 +1306,6 @@ async function renderOutside() {
     else setConn("窗外还没有东西");
   }
   paintBubbles();
-  renderTrend();
 }
 
 /**
@@ -1396,61 +1476,6 @@ document.getElementById("more").addEventListener("click", async (e) => {
   }
   btn.disabled = false;
 });
-
-/**
- * 跨会话趋势：只画用户自己点过的分，按天取平均。
- * 不做插值、不预测——两天之间没有点，就空着；线断着比补一条假线诚实。
- */
-async function renderTrend() {
-  const panel = document.getElementById("trend");
-  const svg = document.getElementById("trendCurve");
-  try {
-    const headers = {};
-    if (S.token) headers["X-User-Token"] = S.token;
-    const res = await fetch("/api/cbt/mood/trend?days=30", { headers });
-    if (!res.ok) throw new Error("trend " + res.status);
-    const data = await res.json();
-    if (!data.points || !data.daily || !data.daily.length) {
-      panel.classList.remove("on");
-      return;
-    }
-    panel.classList.add("on");
-    document.getElementById("trendNote").textContent =
-      data.points + " 次 · " + data.sessions + " 轮";
-
-    const W = 300, H = 54, pad = 5;
-    const day = (s) => new Date(s + "T00:00:00").getTime();
-    const from = day(data.from), to = day(data.to);
-    const span = Math.max(1, to - from);
-    const px = (d) => pad + (day(d) - from) / span * (W - pad * 2);
-    const py = (v) => H - pad - (v / 10) * (H - pad * 2);
-
-    let out = "";
-    [0, 5, 10].forEach((v) => {
-      out += '<line class="base" x1="' + pad + '" y1="' + py(v) + '" x2="' + (W - pad) + '" y2="' + py(v) + '"/>';
-    });
-    // 只连相邻的日子：中间空了几天就断开，不画一条穿过空白的长线。
-    // 断开本身是信息——"这几天没点"和"这几天分数平稳"不是一回事。
-    let segment = [];
-    const flush = () => {
-      if (segment.length > 1) {
-        out += '<polyline class="line" points="' + segment.join(" ") + '"/>';
-      }
-      segment = [];
-    };
-    let prev = null;
-    data.daily.forEach((d) => {
-      if (prev && (day(d.date) - day(prev)) / 86400000 > 1.5) flush();
-      segment.push(px(d.date) + "," + py(d.average));
-      prev = d.date;
-      out += '<circle class="dot" cx="' + px(d.date) + '" cy="' + py(d.average) + '" r="1.8"/>';
-    });
-    flush();
-    svg.innerHTML = out;
-  } catch (e) {
-    panel.classList.remove("on");
-  }
-}
 
 function escapeHtml(v) {
   return String(v == null ? "" : v)

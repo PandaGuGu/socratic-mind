@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+  账号表。INSERT 只写注册时确定存在的列；联系人另有 updateContact，
+  避免"顺手把邮箱写回去"这类越权改写（与 AccountStore 的端口约定一致）。
+-->
+<mapper namespace="com.socraticmind.infrastructure.mybatis.mapper.AccountMapper">
+
+    <sql id="columns">
+        id, email, password_hash, display_name, created_at, last_login_at,
+        token_epoch, recovery_hash, recovery_used_at,
+        contact_name, contact_phone, contact_relation, contact_consent_at
+    </sql>
+
+    <select id="findById" resultType="com.socraticmind.infrastructure.mybatis.row.AccountRow">
+        SELECT <include refid="columns"/> FROM app_account WHERE id = #{id}
+    </select>
+
+    <select id="findByEmail" resultType="com.socraticmind.infrastructure.mybatis.row.AccountRow">
+        SELECT <include refid="columns"/> FROM app_account WHERE email = #{email}
+    </select>
+
+    <select id="findAll" resultType="com.socraticmind.infrastructure.mybatis.row.AccountRow">
+        SELECT <include refid="columns"/> FROM app_account ORDER BY created_at DESC
+    </select>
+
+    <insert id="insert">
+        INSERT INTO app_account (id, email, password_hash, display_name, created_at, last_login_at,
+                                 token_epoch, recovery_hash, recovery_used_at)
+        VALUES (#{id}, #{email}, #{passwordHash}, #{displayName}, #{createdAt}, #{lastLoginAt},
+                #{tokenEpoch}, #{recoveryHash}, #{recoveryUsedAt})
+    </insert>
+
+    <update id="touchLogin">
+        UPDATE app_account SET last_login_at = #{at} WHERE id = #{id}
+    </update>
+
+    <update id="updateSecurity">
+        UPDATE app_account SET password_hash = #{passwordHash}, token_epoch = #{tokenEpoch},
+                               recovery_hash = #{recoveryHash}, recovery_used_at = #{recoveryUsedAt}
+        WHERE id = #{id}
+    </update>
+
+    <!-- 改联系人即改预授权：传 null 等于撤回。号码换了，旧同意不能再指向新号码。 -->
+    <update id="updateContact">
+        UPDATE app_account SET contact_name = #{name}, contact_phone = #{phone},
+                               contact_relation = #{relation}, contact_consent_at = #{consentAt}
+        WHERE id = #{accountId}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM app_account WHERE id = #{id}
+    </delete>
+</mapper>

@@ -266,6 +266,7 @@
       $("ecName").value = c.name || "";
       $("ecPhone").value = c.phone || "";
       $("ecRelation").value = c.relation || "";
+      $("ecConsent").checked = !!c.consentAt;
     }).catch(function () { /* 读不到就留空，不打断页面 */ });
   }
 
@@ -278,15 +279,21 @@
     api("/contact", {
       name: $("ecName").value.trim(),
       phone: $("ecPhone").value.trim(),
-      relation: $("ecRelation").value.trim()
+      relation: $("ecRelation").value.trim(),
+      notifyConsent: $("ecConsent").checked
     }, "PUT").then(function (c) {
       $("ecName").value = c.name || "";
       $("ecPhone").value = c.phone || "";
       $("ecRelation").value = c.relation || "";
+      $("ecConsent").checked = !!c.consentAt;
       note.hidden = false;
-      note.textContent = (c.name || c.phone)
-        ? "已保存。下一次开一轮会自动带上；房间里仍可单独改。"
-        : "已清空。";
+      if (!c.name && !c.phone) {
+        note.textContent = "已清空。";
+      } else if (c.consentAt) {
+        note.textContent = "已保存并授权。新开的一轮里，检测到风险会通知他一次；你也可以随时取消。";
+      } else {
+        note.textContent = "已保存（未授权）。危机卡片里只会回显号码，由你自己决定要不要通知。";
+      }
     }).catch(function (err) {
       note.hidden = false;
       note.textContent = err.message;

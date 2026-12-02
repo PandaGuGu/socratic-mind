@@ -1,11 +1,8 @@
 package com.socraticmind.infrastructure.store;
 
 import com.socraticmind.common.account.Account;
+import com.socraticmind.common.account.EmergencyContact;
 import org.junit.jupiter.api.Test;
-import org.springframework.core.io.ClassPathResource;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 import javax.sql.DataSource;
 import java.time.Instant;
@@ -17,19 +14,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * 账号表的持久化语义：能存、能按邮箱找、重复邮箱被数据库挡住、登录时间能更新。
  *
- * 用 H2 的 PostgreSQL 兼容模式跑同一份 DDL，理由与 {@link JdbcCbtSessionStoreTest} 相同：
- * "唯一索引真的生效"这件事，必须在真库上验证，内存实现的 putIfAbsent 证明不了。
+ * 用 H2 的 PostgreSQL 兼容模式跑同一份 DDL：
+ * "唯一索引真的生效"这件事必须在真库上验证，内存实现的 putIfAbsent 证明不了。
  */
-class JdbcAccountStoreTest {
+class MyBatisAccountStoreTest {
 
-    private JdbcTemplate template() {
-        DriverManagerDataSource ds = new DriverManagerDataSource(
-                "jdbc:h2:mem:acct" + System.nanoTime() + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
-                "sa", "");
-        ds.setDriverClassName("org.h2.Driver");
-        DataSource dataSource = ds;
-        new ResourceDatabasePopulator(new ClassPathResource("db/schema-cbt.sql")).execute(dataSource);
-        return new JdbcTemplate(dataSource);
+    private DataSource db() {
+        return MyBatisTestSupport.dataSource("acct");
     }
 
     private Account account(String id, String email) {
@@ -39,7 +30,7 @@ class JdbcAccountStoreTest {
 
     @Test
     void savesAndFindsByEmail() {
-        JdbcAccountStore store = new JdbcAccountStore(template());
+        MyBatisAccountStore store = MyBatisTestSupport.accountStore(db());
         store.save(account("acc_1", "a@example.com"));
 
         Account loaded = store.findByEmail("a@example.com").orElseThrow();
@@ -51,7 +42,7 @@ class JdbcAccountStoreTest {
 
     @Test
     void duplicateEmailIsRejectedByTheIndex() {
-        JdbcAccountStore store = new JdbcAccountStore(template());
+        MyBatisAccountStore store = MyBatisTestSupport.accountStore(db());
         store.save(account("acc_1", "a@example.com"));
 
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
@@ -61,7 +52,7 @@ class JdbcAccountStoreTest {
 
     @Test
     void touchLoginUpdatesTimestamp() {
-        JdbcAccountStore store = new JdbcAccountStore(template());
+        MyBatisAccountStore store = MyBatisTestSupport.accountStore(db());
         store.save(account("acc_1", "a@example.com"));
 
         Instant login = Instant.parse("2026-11-25T08:30:00Z");
@@ -72,7 +63,7 @@ class JdbcAccountStoreTest {
 
     @Test
     void securityFieldsRoundTripAndBumpTheEpoch() {
-        JdbcAccountStore store = new JdbcAccountStore(template());
+        MyBatisAccountStore store = MyBatisTestSupport.accountStore(db());
         Account created = account("acc_1", "a@example.com")
                 .withRecovery("pbkdf2-sha256$1$r$e");
         store.save(created);
@@ -89,5 +80,26 @@ class JdbcAccountStoreTest {
         assertEquals("pbkdf2-sha256$1$n$p", after.passwordHash());
         assertEquals(used, after.recoveryUsedAt());
         assertEquals("a@example.com", after.email(), "改安全字段不能碰邮箱");
+    }
+
+    /** 联系人读写独立于安全字段：存联系人不能顺手改口令或邮箱。 */
+    @Test
+    void contactRoundTripsWithoutTouchingSecurity() {
+        MyBatisAccountStore store = MyBatisTestSupport.accountStore(db());
+        store.save(account("acc_1", "a@example.com"));
+        Instant consent = Instant.parse("2026-12-01T09:00:00Z");
+        store.saveContact("acc_1", new EmergencyContact("小周", "13800001111", "室友"), consent);
+
+        EmergencyContact contact = store.findContact("acc_1").orElseThrow();
+        assertEquals("13800001111", contact.phone());
+        assertEquals(consent, store.contactConsentAt("acc_1").orElseThrow());
+        assertEquals("pbkdf2-sha256$1$x$y", store.findById("acc_1").orElseThrow().passwordHash());
+
+        // 不传 consent = 撤回预授权；传空联系人 = 连号码一起清掉。
+        store.saveContact("acc_1", contact);
+        assertTrue(store.contactConsentAt("acc_1").isEmpty());
+        store.saveContact("acc_1", EmergencyContact.EMPTY);
+        assertTrue(store.findContact("acc_1").isEmpty(), "清空后应当视为没填过，而不是一条空记录");
+        assertTrue(store.contactConsentAt("acc_1").isEmpty());
     }
 }

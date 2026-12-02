@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Socratic Mind · 量表与审核</title>
+<link rel="stylesheet" href="./app.css">
+<link rel="stylesheet" href="./assessment-admin.css">
+</head>
+<body>
+
+<div class="app is-shell">
+  <aside class="sb">
+    <div class="sb-brand">
+      <span class="sb-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"></circle><path d="M12 3.4v17.2M3.4 12h17.2"></path></svg>
+      </span>
+      <span class="sb-name">
+        <b>Socratic Mind</b>
+        <small>内部后台</small>
+      </span>
+    </div>
+
+    <nav class="sb-nav">
+      <p class="sb-label">运营</p>
+      <a class="sb-item" href="./index.html">
+        <svg viewBox="0 0 16 16"><path d="M3 3.6h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7.2L4.4 13.6v-2H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1Z"></path></svg>
+        会话
+      </a>
+      <a class="sb-item" href="./review.html" data-perm="review">
+        <svg viewBox="0 0 16 16"><path d="M3 8.4 6.2 11.6 13 4.8"></path></svg>
+        审核
+      </a>
+      <a class="sb-item" href="./accounts.html" data-perm="manage">
+        <svg viewBox="0 0 16 16"><circle cx="8" cy="5.7" r="2.4"></circle><path d="M3.4 13.2c.6-2.5 2.4-3.7 4.6-3.7s4 1.2 4.6 3.7"></path></svg>
+        账号
+      </a>
+      <a class="sb-item" href="./members.html" data-perm="manage">
+        <svg viewBox="0 0 16 16"><circle cx="5.6" cy="5.9" r="2.1"></circle><path d="M2.4 13c.5-2.2 1.9-3.3 3.9-3.3s3.4 1.1 3.9 3.3"></path><circle cx="11.2" cy="6.6" r="1.6"></circle><path d="M10.4 12.6c.3-1.7 1.2-2.5 2.5-2.5.9 0 1.5.4 1.9 1.2"></path></svg>
+        成员
+      </a>
+
+      <p class="sb-label">配置</p>
+      <a class="sb-item" href="./flow.html" data-perm="ops">
+        <svg viewBox="0 0 16 16"><circle cx="4" cy="4" r="1.6"></circle><circle cx="12" cy="6.2" r="1.6"></circle><circle cx="7" cy="12" r="1.6"></circle><path d="M5.5 4.4 10.5 5.6M4.6 5.5l1.9 5"></path></svg>
+        流程画布
+      </a>
+      <a class="sb-item" href="./policy.html" data-perm="ops">
+        <svg viewBox="0 0 16 16"><path d="M8 2.5 12.8 4.4v3.9c0 3-1.9 4.6-4.8 5.4-2.9-.8-4.8-2.4-4.8-5.4V4.4Z"></path></svg>
+        输出策略
+      </a>
+      <a class="sb-item" href="./settings.html" data-perm="ops">
+        <svg viewBox="0 0 16 16"><path d="M2.6 5.2h2.2M8.2 5.2h5.2M2.6 10.8h5.2M11.2 10.8h2.2"></path><circle cx="6.6" cy="5.2" r="1.5"></circle><circle cx="9.6" cy="10.8" r="1.5"></circle></svg>
+        规则与参数
+      </a>
+      <a class="sb-item" href="./lexicon.html" data-perm="ops">
+        <svg viewBox="0 0 16 16"><path d="M3.2 3.6h3.9a1 1 0 0 1 1 1v8H4.2a1 1 0 0 1-1-1Z"></path><path d="M12.8 3.6H8.9a1 1 0 0 0-1 1v8h3.9a1 1 0 0 0 1-1Z"></path></svg>
+        词库
+      </a>
+      <a class="sb-item" href="./ai.html" data-perm="ops">
+        <svg viewBox="0 0 16 16"><rect x="4.6" y="4.6" width="6.8" height="6.8" rx="1.2"></rect><path d="M6.6 2.4v2.2M9.4 2.4v2.2M6.6 11.4v2.2M9.4 11.4v2.2M2.4 6.6h2.2M2.4 9.4h2.2M11.4 6.6h2.2M11.4 9.4h2.2"></path></svg>
+        模型
+      </a>
+      <a class="sb-item" href="./knowledge.html" data-perm="ops">
+        <svg viewBox="0 0 16 16"><path d="M8 2.8 13 5.2 8 7.6 3 5.2Z"></path><path d="M3 8.6 8 11l5-2.4"></path></svg>
+        知识库
+      </a>
+      <a class="sb-item" href="./eval.html" data-perm="ops">
+        <svg viewBox="0 0 16 16"><path d="M3.2 11.4a5 5 0 1 1 9.6 0"></path><path d="M8 11.4 10.4 7.6"></path></svg>
+        评测
+      </a>
+      <a class="sb-item is-on" href="./assessments.html" data-perm="ops">
+        <svg viewBox="0 0 16 16"><path d="M4 2.8h8v10.4H4z"></path><path d="M6 5.6h4M6 8h4M6 10.4h2.4"></path></svg>
+        量表
+      </a>
+      <div class="sb-sub" data-perm="ops">
+        <a class="sb-sub-item" href="./assessments.html">施测记录</a>
+        <a class="sb-sub-item is-on" href="./assessment-instruments.html">量表与审核</a>
+      </div>
+    </nav>
+
+    <div class="sb-foot">
+      <div class="badges" id="badges"></div>
+    </div>
+  </aside>
+
+  <header class="topbar">
+    <div class="crumb">
+      <span>内部后台</span>
+      <i>/</i>
+      <b>量表</b>
+      <i>/</i>
+      <span>量表与审核</span>
+      <em class="crumb-note">改内容 = 新版本 · 签字才发布</em>
+    </div>
+    <div class="top-actions">
+      <button class="btn" id="refreshBtn" type="button">刷新</button>
+    </div>
+  </header>
+
+  <main class="as-wrap">
+    <div class="as-head">
+      <h2>量表库</h2>
+      <p>左边是版本与签字：只有签过字的版本会出现在用户的量表页上。
+        右边是编辑器：改内容会生成新版本，改完仍要回到左边签字。
+        签字核对的是三件事——题干逐字一致、计分与原文一致、每档阈值有出处。</p>
+    </div>
+
+    <div class="cols wide-right">
+      <section class="panel2">
+        <h3>版本与签字</h3>
+        <ul class="q-list" id="reviewList"></ul>
+        <p class="empty2" id="reviewNote" hidden></p>
+
+        <h3 style="margin-top:18px">已发布</h3>
+        <ul class="q-list" id="instruments"></ul>
+      </section>
+
+      <section class="panel2">
+        <h3>编辑量表</h3>
+        <select id="editCode" aria-label="选择要编辑的量表"
+                style="width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);color:var(--ink);font-size:12px"></select>
+
+        <div id="editForm" hidden>
+          <label class="fld"><span>标题</span><input id="fTitle" type="text"></label>
+          <label class="fld"><span>来源</span><input id="fSource" type="text"></label>
+
+          <h4 class="fh">选项 <em>所有题目共用；选项不同的题请另建一份量表</em></h4>
+          <div id="optList"></div>
+          <button class="btn" id="btnAddOpt" type="button">+ 选项</button>
+
+          <h4 class="fh">题目 <em>编码填 LOINC；没有标准编码就用 local:q1 这种内部编码</em></h4>
+          <div id="itemList"></div>
+          <button class="btn" id="btnAddItem" type="button">+ 题目</button>
+
+          <h4 class="fh">分档 <em id="bandHint"></em></h4>
+          <div id="bandList"></div>
+          <button class="btn" id="btnAddBand" type="button">+ 档位</button>
+          <button class="btn" id="btnFitBands" type="button">末档对齐满分</button>
+
+          <details class="importBox">
+            <summary>从文本粘贴题目</summary>
+            <p class="mono" style="margin:6px 0">一行一道题，序号自动去掉；单独一行写「选项：A / B / C」可一并识别。</p>
+            <textarea id="importText" spellcheck="false"
+                      placeholder="1. 做事时提不起劲或没有兴趣&#10;2. 感到心情低落、沮丧或绝望&#10;3. 入睡困难、睡不安稳或睡眠过多&#10;选项：完全不会 / 好几天 / 一半以上的天数 / 几乎每天"></textarea>
+            <div style="margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <button class="btn" id="btnImport" type="button">解析并替换题目</button>
+              <span class="mono" id="importMsg"></span>
+            </div>
+          </details>
+
+          <div style="margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button class="btn" id="btnSaveForm" type="button">保存为新版本</button>
+            <button class="btn" id="btnResetForm" type="button">放弃修改</button>
+            <span class="mono" id="editMsg"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script src="./auth.js"></script>
+<script src="./assessment-instruments.js"></script>
+<script src="./assessment-editor.js"></script>
+</body>
+</html>

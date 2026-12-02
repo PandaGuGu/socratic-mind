@@ -103,12 +103,6 @@
 
       <div class="hint" id="hintRow"></div>
 
-      <div class="mood" id="moodRow">
-        <div class="cap">此刻的状态，点一个数字 · 0 很糟，10 还好</div>
-        <div class="scale" id="moodScale"></div>
-        <svg class="curve" id="moodCurve" viewBox="0 0 240 34" preserveAspectRatio="none"></svg>
-      </div>
-
       <div class="crisis" id="crisisCard"></div>
 
       <!-- 放在最后：转介纸的阅读顺序是「这一轮停在这里 → 现在能做什么 → 然后呢」 -->
@@ -136,10 +130,6 @@
   </div>
   <div class="backbtn" id="back">←</div>
 
-  <div class="trend" id="trend" aria-hidden="true">
-    <div class="cap"><span>最近 30 天 · 你点过的分</span><span id="trendNote"></span></div>
-    <svg id="trendCurve" viewBox="0 0 300 54" preserveAspectRatio="none"></svg>
-  </div>
   <button class="morebtn" id="more" type="button" hidden>更早的</button>
   <button class="wlist-toggle" id="wListBtn" type="button" aria-expanded="false"
           aria-controls="wList">列表</button>
@@ -190,6 +180,17 @@
   <div class="wvig"></div>
   <div class="wveil"></div>
   <div class="wback" id="wBack">← 回房间</div>
+  <button class="whist" id="wHist" type="button" aria-expanded="false" aria-controls="wPanel">记录</button>
+
+  <aside class="wpanel" id="wPanel" aria-label="门外记录" hidden>
+    <div class="wp-head">
+      <span>门外记录</span>
+      <button id="wPanelClose" type="button" aria-label="收起记录">×</button>
+    </div>
+    <button class="wp-new" id="wPanelNew" type="button">＋ 开启新对话</button>
+    <div class="wp-list" id="wThreads"></div>
+  </aside>
+  <div class="wpanel-veil" id="wPanelVeil" hidden></div>
   <div class="whead">
     <h1>门外</h1>
     <p id="wNote">没有步骤，也没有石子</p>

@@ -5,6 +5,7 @@ import com.socraticmind.agent.cbt.TurnResult;
 import com.socraticmind.agent.cbt.safety.SafetyContacts;
 import com.socraticmind.agent.config.RuntimeLimits;
 import com.socraticmind.agent.config.RuntimeLimitsStore;
+import com.socraticmind.app.alert.CrisisAlertService;
 import com.socraticmind.app.share.ShareService;
 import com.socraticmind.app.security.UserTokenService;
 import com.socraticmind.app.web.support.ConflictException;
@@ -13,6 +14,7 @@ import com.socraticmind.app.web.support.RateLimitPort;
 import com.socraticmind.app.web.support.SessionContacts;
 import com.socraticmind.app.web.support.TooManyRequestsException;
 import com.socraticmind.app.web.support.UnauthorizedException;
+import com.socraticmind.common.alert.AlertDelivery;
 import com.socraticmind.common.port.AccountStore;
 import com.socraticmind.session.CbtMessage;
 import com.socraticmind.session.CbtSession;
@@ -73,10 +75,11 @@ public class CbtController {
     private final ShareService shares;
     private final RateLimitPort limiter;
     private final SafetyContacts contacts;
+    private final CrisisAlertService alerts;
 
     public CbtController(CbtFlow flow, CbtSessionStore store, UserTokenService tokens,
                          RuntimeLimitsStore limits, AccountStore accounts, ShareService shares,
-                         RateLimitPort limiter, SafetyContacts contacts) {
+                         RateLimitPort limiter, SafetyContacts contacts, CrisisAlertService alerts) {
         this.flow = flow;
         this.store = store;
         this.tokens = tokens;
@@ -85,6 +88,7 @@ public class CbtController {
         this.shares = shares;
         this.limiter = limiter;
         this.contacts = contacts;
+        this.alerts = alerts;
     }
 
     /** userId 字段保留只为兼容旧客户端；服务端一律忽略，身份由令牌决定。 */
@@ -106,12 +110,22 @@ public class CbtController {
     public record MoodRequest(@Min(MoodScale.MIN) @Max(MoodScale.MAX) int score) {
     }
 
-    /** 紧急联系人：只在安全暂停时回显，不做外呼、不发短信。 */
+    /** 紧急联系人：只在安全暂停时回显，不做外呼、不发短信——除非用户明确授权（见 contact 的 notifyConsent）。 */
     public record ContactRequest(
             @Size(max = 32) String name,
             @Size(max = 32) String phone,
-            @Size(max = 16) String relation
+            @Size(max = 16) String relation,
+            /**
+             * 勾选即授权：危机时可以用这个号码通知对方。
+             * 不传 = 不授权，同时撤回上一次的授权——换号码之后不能沿用旧同意。
+             */
+            Boolean notifyConsent
     ) {
+    }
+
+    /** 一键通知的结果。status 取 SENT / FAILED / SKIPPED，页面据此说人话。 */
+    public record NotifyView(String status, String channel, String target,
+                             int attempts, String error, Instant at) {
     }
 
     public record SessionView(
@@ -224,7 +238,12 @@ public class CbtController {
 
         // 幂等键交给流程执行器，在它的分段锁里查与写：
         // 控制器里"先查后写"会让两个并发的同 id 请求各推进一轮（见 CbtFlow#handle）。
-        return flow.handle(id, request.message(), request.clientMessageId());
+        TurnResult result = flow.handle(id, request.message(), request.clientMessageId());
+        // 只有风险状态才读一次会话并产生告警：普通轮次不该为审计多付一次查询。
+        if ("hold".equals(result.safetyStatus()) || "review".equals(result.safetyStatus())) {
+            alerts.observe(id);
+        }
+        return result;
     }
 
     /** 唯一的确认入口。前端不能通过 messages 推进这一节点。 */
@@ -293,8 +312,38 @@ public class CbtController {
         CbtSession session = store.find(id).orElseThrow(() -> new NotFoundException(SESSION_NOT_FOUND));
         String phone = request.phone() == null ? null : request.phone().replaceAll("[^0-9+\\- ]", "");
         session.setContact(trim(request.name()), trim(phone), trim(request.relation()));
+        // 勾了才授权；不勾就是"只回显、不发送"，并撤回这条会话上此前的授权。
+        if (Boolean.TRUE.equals(request.notifyConsent()) && session.contactPhone() != null) {
+            session.setContactConsent(Instant.now());
+        }
         store.save(session);
         return SessionView.of(session, contacts.hotlines());
+    }
+
+    /**
+     * 现在通知联系人：当事人自己在危机卡片上按下。
+     *
+     * 按下这个动作本身即授权（consent 立刻落库），不需要他再去勾一个框——
+     * 在那种时刻多一步确认，等于把按钮藏起来。
+     *
+     * 只在安全暂停阶段可用：没有暂停就没有危机卡片，这个接口也不该成为"随时给联系人发消息"的通道。
+     * 幂等：同一条会话的同一次授权只投递一条，重复点按返回已有结果，不会打扰对方第二次。
+     */
+    @PostMapping("/{id}/notify-contact")
+    public NotifyView notifyContact(@PathVariable String id,
+                                    @RequestHeader(value = USER_TOKEN_HEADER, required = false) String token) {
+        owned(id, identity(token));
+        CbtSession session = store.find(id).orElseThrow(() -> new NotFoundException(SESSION_NOT_FOUND));
+        if (!"hold".equals(session.safetyStatus())) {
+            throw new ConflictException("现在不在安全暂停里，没有可以通知的场景");
+        }
+        if (session.contactPhone() == null || session.contactPhone().isBlank()) {
+            throw new IllegalArgumentException("还没有留联系人的电话，先在上面的表单里填一个");
+        }
+        session.setContactConsent(Instant.now());
+        store.save(session);
+        CrisisAlertService.Notified n = alerts.notifyContact(session, AlertDelivery.USER);
+        return new NotifyView(n.status(), n.channel(), n.target(), n.attempts(), n.error(), n.at());
     }
 
     private static String trim(String value) {

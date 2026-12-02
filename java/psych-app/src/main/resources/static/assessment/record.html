@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Socratic Mind · 一次测量</title>
+<link rel="stylesheet" href="./assessment.css">
+<link rel="stylesheet" href="./pages.css">
+</head>
+<body>
+
+<header class="top">
+  <a class="back" href="./index.html" aria-label="回到量表首页">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"></path></svg>
+    <span>量表</span>
+  </a>
+  <h1 id="title">—</h1>
+  <p class="meta" id="meta"></p>
+</header>
+
+<main class="sheet">
+
+  <section class="block" id="crisisBlock" hidden>
+    <div class="crisis">
+      <h2>如果现在很难受，可以先看这里</h2>
+      <p>你刚才答到"有不如死掉或伤害自己的念头"。这句话值得被一个真人听见，而且现在就可以。</p>
+      <ul>
+        <li><strong>12356</strong>　全国心理援助热线（24 小时）</li>
+        <li><strong>120</strong>　如果有具体的计划或已经受伤</li>
+      </ul>
+      <blockquote id="helpWords">我最近状态很不好，有些念头自己扛不住了。你能陪我一会儿，或者陪我去看看医生吗？</blockquote>
+      <button class="btn" id="btnCopy" type="button">复制这段话</button>
+    </div>
+  </section>
+
+  <section class="block" id="scoreBlock">
+    <h2><span class="num">一</span>测量</h2>
+    <p class="score-num"><span id="total">—</span><span class="score-max" id="max"></span></p>
+    <p class="band" id="band"></p>
+    <p class="delta" id="delta" hidden></p>
+    <p class="evidence" id="evidence"></p>
+  </section>
+
+  <section class="block">
+    <h2><span class="num">二</span>逐题</h2>
+    <ol class="review" id="items"></ol>
+  </section>
+
+  <section class="block">
+    <h2><span class="num">三</span>这份记录</h2>
+    <p class="hint">链接 24 小时内有效、只能打开一次、随时可撤回。报告里不含你的设备信息，也不含其他人的记录。</p>
+    <div class="actions">
+      <button class="btn primary" id="btnShare" type="button">生成一次性链接</button>
+      <button class="btn" id="btnRevoke" type="button" hidden>撤回链接</button>
+      <button class="btn" id="btnPrint" type="button">打印</button>
+      <a class="btn" href="./index.html">回记录列表</a>
+    </div>
+    <p class="sharebox" id="shareBox" hidden></p>
+  </section>
+
+  <section class="block boundary">
+    <p><strong>边界：</strong>这是一份自评量表，分数来自你自己的判断，不是诊断，也不代表疗效。
+      分档阈值来自量表原始文献，不是本系统设定的。</p>
+    <p>如果这些数字让你不安，或你只是想找人说说：<strong>12356</strong>，或你所在地区的心理援助热线；
+      有具体计划或已受伤请拨 <strong>120</strong>。</p>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <p id="foot">—</p>
+</footer>
+
+<script src="./app.js"></script>
+<script src="./record.js"></script>
+</body>
+</html>

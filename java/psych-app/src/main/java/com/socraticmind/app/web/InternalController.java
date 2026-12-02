@@ -17,6 +17,7 @@ import com.socraticmind.agent.cbt.safety.SafetyScreener;
 import com.socraticmind.agent.config.ConfigVersion;
 import com.socraticmind.agent.config.RuntimeLimits;
 import com.socraticmind.agent.config.RuntimeLimitsStore;
+import com.socraticmind.app.alert.CrisisAlertService;
 import com.socraticmind.app.lexicon.LexiconStore;
 import com.socraticmind.app.web.support.ForbiddenException;
 import com.socraticmind.app.review.ReviewStore;
@@ -94,6 +95,7 @@ public class InternalController {
     private final AiProperties aiProperties;
     private final AiConfigStore aiConfigStore;
     private final SafetyContacts safetyContacts;
+    private final CrisisAlertService alerts;
     private final boolean authEnabled;
     private final boolean orgEnabled;
 
@@ -112,6 +114,7 @@ public class InternalController {
                               AiProperties aiProperties,
                               AiConfigStore aiConfigStore,
                               SafetyContacts safetyContacts,
+                              CrisisAlertService alerts,
                               @Value("${psych.internal.token:}") String internalToken,
                               @Value("${psych.org.enabled:false}") boolean orgEnabled) {
         this.flow = flow;
@@ -130,6 +133,7 @@ public class InternalController {
         this.aiConfigStore = aiConfigStore;
         // 与用户端同一份清单：后台复核时看到的转介卡，必须和用户当时看到的一致
         this.safetyContacts = safetyContacts;
+        this.alerts = alerts;
         // 开启内部接口时令牌是必填的（见 InternalAuthInterceptor），这里如实反映"有没有钥匙"
         this.authEnabled = internalToken != null && !internalToken.isBlank();
         this.orgEnabled = orgEnabled;
@@ -322,7 +326,9 @@ public class InternalController {
 
     /**
      * 标记"这条危机已经有人处理过"。
-     * 没有任何自动通知——这一步的意义是留痕：谁在什么时候看过，之后复查有据可依。
+     *
+     * 自动通知不等于"有人接住"：告警发出去只证明通道通了。
+     * 这个动作补的是另一半——谁在什么时候真正看过，之后复查有据可依。
      */
     @PostMapping("/sessions/{id}/ack")
     @RequirePerm(Operator.Perm.CONTENT_REVIEW)
@@ -330,9 +336,24 @@ public class InternalController {
                                    @RequestBody(required = false) Map<String, String> body) {
         CbtSession s = flow.require(id);
         String by = body == null ? null : body.get("by");
-        s.ackSafety(by == null || by.isBlank() ? "operator" : by);
+        String who = by == null || by.isBlank() ? "operator" : by;
+        s.ackSafety(who);
         store.save(s);
+        alerts.ack(s.id(), who);
         return Map.of("sessionId", s.id(), "ackedAt", s.safetyAckAt(), "by", s.safetyAckBy());
+    }
+
+    /**
+     * 危机告警列表：每条告警 + 它的投递尝试。
+     *
+     * 不并进 /safety/review：那个列表回答"哪段会话需要人看"，
+     * 这个列表回答"通知发出去没有"。两个问题的时间尺度不同，
+     * 合在一起会让"已处理"既指会话也指投递，最后两个都说不清。
+     */
+    @GetMapping("/alerts")
+    @RequirePerm(Operator.Perm.CONTENT_REVIEW)
+    public List<CrisisAlertService.AlertView> alerts(@RequestParam(defaultValue = "50") int limit) {
+        return alerts.recent(limit);
     }
 
     /* ---------------- 模型：延迟、估算 token、失败 ---------------- */
@@ -515,6 +536,16 @@ public class InternalController {
         String operatorId = operator == null ? "" : operator.id();
         reviews.save(kind, target, version, request.status(), reviewer, operatorId,
                 request.note(), request.checks(), Boolean.TRUE.equals(request.reported()));
+        // "已上报/已联系"不只是复核表里的一个勾：它同时关掉告警，
+        // 否则同一条已经处理过的危机还会在告警列表里一直亮着。
+        if ("session".equals(kind) && Boolean.TRUE.equals(request.reported())) {
+            CbtSession s = flow.require(target);
+            if (s.safetyAckAt() == null) {
+                s.ackSafety(reviewer);
+                store.save(s);
+            }
+            alerts.ack(target, reviewer);
+        }
         return reviews();
     }
 
