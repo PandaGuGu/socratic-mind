@@ -29,8 +29,19 @@ type Options struct {
 	Secret          string // PSYCH_USER_SECRET，HMAC 密钥，至少 16 字节
 	ConfigDir       string // PSYCH_CONFIG_DIR，默认 ../java/config
 	StaticDir       string // PSYCH_STATIC_DIR，默认 ../java/psych-app/src/main/resources/static
-	SessionStore    string // PSYCH_SESSION_STORE = memory | sqlite
+	SessionStore    string // PSYCH_SESSION_STORE = memory | sqlite | postgres
 	SQLitePath      string // PSYCH_SQLITE_PATH，默认 data/sessions.db
+	DBUrl           string // PSYCH_DB_URL，配了就是 PostgreSQL（与 Java 版同一个库）
+	InstrumentsDir  string // PSYCH_INSTRUMENTS_DIR，默认 <config>/instruments
+	SeedApproval    bool   // PSYCH_ASSESSMENT_SEED_APPROVAL，开发档预置签字
+	AlertWebhookURL string // PSYCH_ALERT_WEBHOOK_URL，危机告警通道；留空 = SKIPPED
+	AlertWebhookKey string // PSYCH_ALERT_WEBHOOK_TOKEN，HMAC 签名密钥
+	AlertTimeoutMs  int    // PSYCH_ALERT_TIMEOUT_MS，默认 1500
+	AlertPhoneShown bool   // PSYCH_ALERT_CONTACT_PHONE_VISIBLE，webhook 里带完整号码
+	AlertContactOn  bool   // PSYCH_ALERT_CONTACT_ENABLED，是否允许通知联系人
+	AsrCommand      string // PSYCH_ASR_COMMAND，本机转写命令（{file} / {result} 占位）；留空则用随仓库的脚本
+	AsrTimeoutSec   int    // PSYCH_ASR_TIMEOUT_SECONDS
+	CounselorFile   string // PSYCH_COUNSELOR_FILE，与 Java 共用的系统提示词前言
 	Hotlines        string // PSYCH_HOTLINES，逗号/顿号/分号分隔
 	TrustedProxies  string // PSYCH_TRUSTED_PROXIES
 	ChatURL         string // PSYCH_CHAT_URL，OpenAI 兼容端点；留空 = 不接模型
@@ -68,6 +79,19 @@ func FromEnv() Options {
 		StaticDir:       env("PSYCH_STATIC_DIR", filepath.FromSlash("../java/psych-app/src/main/resources/static")),
 		SessionStore:    strings.ToLower(env("PSYCH_SESSION_STORE", "memory")),
 		SQLitePath:      env("PSYCH_SQLITE_PATH", filepath.FromSlash("data/sessions.db")),
+		DBUrl:           os.Getenv("PSYCH_DB_URL"),
+		InstrumentsDir:  env("PSYCH_INSTRUMENTS_DIR", filepath.Join(env("PSYCH_CONFIG_DIR", filepath.FromSlash("../java/config")), "instruments")),
+		SeedApproval:    strings.ToLower(env("PSYCH_ASSESSMENT_SEED_APPROVAL", "true")) != "false",
+		AlertWebhookURL: os.Getenv("PSYCH_ALERT_WEBHOOK_URL"),
+		AlertWebhookKey: os.Getenv("PSYCH_ALERT_WEBHOOK_TOKEN"),
+		AlertTimeoutMs:  envInt("PSYCH_ALERT_TIMEOUT_MS", 1500),
+		AlertPhoneShown: strings.ToLower(os.Getenv("PSYCH_ALERT_CONTACT_PHONE_VISIBLE")) == "true",
+		AlertContactOn:  strings.ToLower(env("PSYCH_ALERT_CONTACT_ENABLED", "true")) != "false",
+		AsrCommand:      os.Getenv("PSYCH_ASR_COMMAND"),
+		AsrTimeoutSec:   envInt("PSYCH_ASR_TIMEOUT_SECONDS", 30),
+		CounselorFile: env("PSYCH_COUNSELOR_FILE", filepath.Join(
+			env("PSYCH_CONFIG_DIR", filepath.FromSlash("../java/config")),
+			"..", "psych-agent", "src", "main", "resources", "prompts", "cbt", "counselor.md")),
 		Hotlines:        os.Getenv("PSYCH_HOTLINES"),
 		TrustedProxies:  os.Getenv("PSYCH_TRUSTED_PROXIES"),
 		ChatURL:         os.Getenv("PSYCH_CHAT_URL"),
@@ -98,8 +122,15 @@ func FromEnv() Options {
 	if o.Secret == "" {
 		o.Secret = devUserSecret
 	}
-	if o.SessionStore != "sqlite" {
+	switch o.SessionStore {
+	case "sqlite", "postgres":
+	default:
 		o.SessionStore = "memory"
+	}
+	// 配了 PG 地址却没显式选存储：会话也落 PG——否则一个进程连两个库，
+	// 备份与迁移会变成"要记得备份两个地方"。
+	if o.DBUrl != "" && o.SessionStore == "memory" {
+		o.SessionStore = "postgres"
 	}
 	return o
 }
@@ -217,6 +248,7 @@ type Limits struct {
 	MessagesPerMinute  int    `json:"messagesPerMinute"`
 	NewSessionsPerHour int    `json:"newSessionsPerHour"`
 	KnowledgePerMinute int    `json:"knowledgePerMinute"`
+	AsrPerMinute       int    `json:"asrPerMinute"`
 }
 
 // Prompts 是可运营的话术（config/prompts.json）。

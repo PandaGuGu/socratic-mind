@@ -195,13 +195,6 @@ func writeMarkdownExport(w http.ResponseWriter, who Identity, rows []*domain.Ses
 	_, _ = w.Write([]byte(b.String()))
 }
 
-// ---- 语音 ----
-
-func (s *Server) asrStatus(w http.ResponseWriter, r *http.Request) {
-	// Go 版没有内置本机转写：明说没有，页面会退回浏览器内转写或直接打字。
-	writeJSON(w, http.StatusOK, map[string]any{"enabled": false, "reason": "未配置本机语音转写"})
-}
-
 // ---- 评测 ----
 
 func (s *Server) evalService() *agent.OnlineEval {

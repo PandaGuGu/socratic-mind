@@ -64,6 +64,26 @@ func (f *FreeFlow) Start(ctx context.Context, userID, accountID string) (*FreeTu
 	return turn, nil
 }
 
+// NewThread 明确"开一段新的"。
+//
+// 与 Start 的区别只在语义：Start 会接着上一段（点门回来接着聊），NewThread 一定新开。
+// 没有这个区分，"想换个话题"就只能把旧的那段聊到停——而停下来要靠触发安全规则。
+func (f *FreeFlow) NewThread(ctx context.Context, userID, accountID string) (*FreeTurn, error) {
+	s := domain.NewSession(support.ID("free"), userID)
+	s.AccountID = accountID
+	s.Stage = domain.Free
+	s.PendingQuestion = ""
+
+	greeting := f.flow.cfg.Current().Prompts.FreeGreeting
+	s.AddMessage(domain.Message{Role: "assistant", Stage: domain.Free, Content: greeting, At: time.Now().UTC()})
+	if err := f.flow.store.Save(s); err != nil {
+		return nil, err
+	}
+	turn := turnOf(s, f.flow.contacts, 0)
+	turn.Reply = greeting
+	return turn, nil
+}
+
 // Current 取门外还开着的那一段；没有就返回 nil。
 func (f *FreeFlow) Current(userID, accountID string) (*FreeTurn, error) {
 	s, err := f.flow.store.FindOpenFree(userID, accountID)

@@ -20,8 +20,23 @@ import (
 // 所以这里只存一张表 + 一份 JSON payload，而不是把 messages/trace 拆成子表。
 // 拆表的收益在报表查询，这个产品暂时没有那种需求；等有，再加投影表。
 type SQLite struct {
-	db *sql.DB
+	db Querier
 }
+
+// Querier 是会话存储需要的最小连接能力。
+//
+// 抽成接口而不是直接收 *sql.DB：PostgreSQL 档要复用 storage 已经开好的连接池，
+// 那边已经把 ? 换成 $n 了，这里就不必再写第二套 SQL。
+type Querier interface {
+	Exec(query string, args ...any) (sql.Result, error)
+	Query(query string, args ...any) (*sql.Rows, error)
+	QueryRow(query string, args ...any) *sql.Row
+	Close() error
+}
+
+// NewFromConn 用外部连接建会话存储（PostgreSQL 档或"会话与账号同一个文件"时用）。
+// 表结构由 storage 那边统一建，这里不再重复执行 DDL。
+func NewFromConn(q Querier) *SQLite { return &SQLite{db: q} }
 
 const schema = `
 CREATE TABLE IF NOT EXISTS cbt_sessions (
@@ -131,6 +146,43 @@ WHERE stage <> 'FREE' AND `
 	defer rows.Close()
 
 	out := make([]*domain.Session, 0, 32)
+	for rows.Next() {
+		var payload string
+		if err := rows.Scan(&payload); err != nil {
+			return nil, err
+		}
+		sess, err := decode(payload)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, sess)
+	}
+	return out, rows.Err()
+}
+
+// ListFree 走 updated_ns 排序：门外没有阶段，更新时间才是这段对话的位置。
+func (s *SQLite) ListFree(userID, accountID string, limit int) ([]*domain.Session, error) {
+	sqlText := `SELECT payload FROM cbt_sessions WHERE stage = 'FREE' AND `
+	args := []any{}
+	if accountID != "" {
+		sqlText += `account_id = ?`
+		args = append(args, accountID)
+	} else {
+		sqlText += `user_id = ?`
+		args = append(args, userID)
+	}
+	sqlText += ` ORDER BY updated_ns DESC, id DESC`
+	if limit > 0 {
+		sqlText += ` LIMIT ?`
+		args = append(args, limit)
+	}
+
+	rows, err := s.db.Query(sqlText, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]*domain.Session, 0, 8)
 	for rows.Next() {
 		var payload string
 		if err := rows.Scan(&payload); err != nil {

@@ -25,6 +25,9 @@ import (
 
 	"github.com/socraticmind/psychd/internal/agent"
 	"github.com/socraticmind/psychd/internal/ai"
+	"github.com/socraticmind/psychd/internal/alert"
+	"github.com/socraticmind/psychd/internal/asr"
+	"github.com/socraticmind/psychd/internal/assessment"
 	"github.com/socraticmind/psychd/internal/config"
 	"github.com/socraticmind/psychd/internal/domain"
 	"github.com/socraticmind/psychd/internal/guard"
@@ -65,13 +68,21 @@ func run() error {
 		"safetyVersion", snap.Safety.Version,
 		"stages", len(snap.Definition.Stages))
 
-	// 2. 存储：内存或 SQLite，同一个端口，切换只改一个环境变量。
-	store, storeName, err := openStore(opts)
+	// 2. 落库：默认 SQLite 文件，配了 PSYCH_DB_URL 就换成 PostgreSQL。
+	//    两种库共用同一套表与 SQL（占位符在存储层重绑），换库只改环境变量。
+	db, err := openDB(opts)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	// 会话存储：内存 / 独立 SQLite 文件 / 与账号共用同一个连接池。
+	store, storeName, err := openSessionStore(opts, db)
 	if err != nil {
 		return err
 	}
 	defer store.Close()
-	slog.Info("存储已就绪", "impl", storeName)
+	slog.Info("存储已就绪", "impl", storeName, "dialect", string(db.Dialect()))
 
 	// 3. 身份令牌。
 	tokens, err := httpapi.NewTokens(opts.Secret)
@@ -89,17 +100,12 @@ func run() error {
 	})
 	runtimeStore := runtime.NewStore(opts.ConfigDir, opts.HistoryDir, opts.LexiconFile)
 
-	// 账号/知识/评测/审计要落库，所以即使会话用内存档也开一个 SQLite 文件。
-	db, err := storage.Open(opts.SQLitePath)
-	if err != nil {
-		return err
-	}
-	defer db.Close()
+	// 账号/知识/评测/审计要落库，所以即使会话用内存档也开一个库（SQLite 或 PG）。
 	audit := storage.NewGuardAudit(db)
 
 	// 限流落库：多实例共享同一份配额。内存档只适合单进程开发。
 	var limiter domain.RateLimiter = ratelimit.NewMemory()
-	if opts.SessionStore == "sqlite" {
+	if storeName != "memory" {
 		limiter = storage.NewRateLimits(db)
 	}
 
@@ -122,6 +128,15 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	// 共享前言与 Java 版同一份文件：两套实现的边界只有一个事实来源。
+	// 读不到就说清楚"只剩演示级约束"，而不是静默降级。
+	if raw, err := os.ReadFile(opts.CounselorFile); err != nil {
+		slog.Warn("没读到系统提示词前言，使用内置短版（仅够演示，不足以约束模型）",
+			"file", opts.CounselorFile, "err", err)
+	} else if text := strings.TrimSpace(string(raw)); text != "" {
+		flow.SetCounselor(text)
+		slog.Info("系统提示词前言已加载", "file", opts.CounselorFile, "chars", len([]rune(text)))
+	}
 
 	// 6. 接口层。
 	server := httpapi.New(httpapi.Deps{
@@ -141,7 +156,7 @@ func run() error {
 
 	// 7. 可选能力：账号、组织、知识库、评测、分享。
 	//    它们要落库，所以即使会话用内存档，也开一个 SQLite 文件——否则注册完重启就没了。
-	if err := wireExtras(server, opts, cfg, chat, aiStore, runtimeStore, db, audit); err != nil {
+	if err := wireExtras(server, opts, cfg, chat, aiStore, runtimeStore, db, audit, store); err != nil {
 		return err
 	}
 
@@ -199,7 +214,7 @@ func (a promptsAdapter) Get() domain.PromptConfig {
 // wireExtras 装配"全量端口"。任何一步失败都直接返回——半套账号比没有账号更难查。
 func wireExtras(server *httpapi.Server, opts config.Options, cfg *config.Provider,
 	chat domain.ChatPort, aiStore *ai.ConfigStore, runtimeStore *runtime.Store,
-	db *storage.DB, audit *storage.GuardAudit) error {
+	db *storage.DB, audit *storage.GuardAudit, sessions domain.SessionStore) error {
 	accounts := storage.NewAccounts(db)
 	org := storage.NewOrg(db)
 	shares := storage.NewShares(db)
@@ -250,15 +265,68 @@ func wireExtras(server *httpapi.Server, opts config.Options, cfg *config.Provide
 			slog.Info("已播种示例语料", "documents", seeded)
 		}
 	}
+	// 本机语音转写：Firefox 之类没有 Web Speech 的浏览器走这条退路。
+	// 没配命令时接口如实回 503，页面提示"直接打字"——不假装转写成功。
+	asrCommand := opts.AsrCommand
+	if asrCommand == "" {
+		asrCommand = asr.DefaultCommand()
+	}
+	asrSvc := asr.New(asrCommand, opts.AsrTimeoutSec)
+	if asrSvc.Available() {
+		slog.Info("本机语音转写已启用", "command", asrSvc.Command())
+	} else {
+		slog.Info("未配置本机语音转写：页面会退回浏览器内转写或直接打字")
+	}
+
+	// 量表：读 config/instruments，校验、签字、发布。坏的配置只跳过并记日志，
+	// 一个量表配错不该让整个进程起不来。
+	assessStore := storage.NewAssessments(db)
+	assessCatalog := assessment.NewCatalog(opts.InstrumentsDir, assessStore, opts.SeedApproval)
+	if published := assessCatalog.Reload(); published > 0 {
+		slog.Info("量表已发布", "versions", published, "dir", opts.InstrumentsDir)
+	}
+	assessReports := assessment.NewReports(assessStore, sessions)
+
+	// 危机告警：一条 webhook 通道 + 两张表。没配 webhook 时投递记为 SKIPPED，
+	// 后台看得见"没配通道"，不假装成功——演示时通知成功、真部署没人收到是最坏的一种实现。
+	alertSvc := alert.NewService(sessions, storage.NewAlerts(db),
+		alert.NewWebhook(opts.AlertWebhookURL, opts.AlertWebhookKey, opts.AlertTimeoutMs, opts.AlertPhoneShown),
+		opts.AlertContactOn, config.SplitList(opts.Hotlines))
+	if opts.AlertWebhookURL == "" {
+		slog.Info("未配置危机告警通道：命中安全规则仍会落库与进复核队列，只是不会外发",
+			"hint", "设 PSYCH_ALERT_WEBHOOK_URL 打开")
+	} else {
+		slog.Info("危机告警通道已配置", "endpoint", maskEndpoint(opts.AlertWebhookURL))
+	}
+
 	server.SetExtras(&httpapi.Extras{
 		Accounts: accounts, Org: org, Knowledge: kb, Eval: evals, Shares: shares,
 		KFlow: kflow, Prompts: prompts, Runtime: runtimeStore, AI: aiStore, Reviews: reviews,
 		GuardAudit: audit,
 		Ingester:   ingester, OnlineEval: online, StartedAt: time.Now(), DevHint: opts.DevHint,
-		Enabled: map[string]bool{"accounts": true, "knowledge": true, "share": true},
+		Assess:        assessStore,
+		AssessCatalog: assessCatalog,
+		AssessService: assessment.NewService(assessStore, assessCatalog),
+		AssessShares:  assessment.NewShares(storage.NewAssessmentShares(db)),
+		AssessReports: assessReports,
+		Alerts:        alertSvc,
+		Asr:           asrSvc,
+		Enabled: map[string]bool{"accounts": true, "knowledge": true, "share": true,
+			"assessment": true, "alerts": true},
 	})
 	slog.Info("可选能力已接入", "accounts", true, "knowledge", true, "rerank", rerank.ModelID())
 	return nil
+}
+
+// maskEndpoint 只留主机名：webhook 地址里常带机器人 key，不该整条写进日志。
+func maskEndpoint(raw string) string {
+	if i := strings.Index(raw, "://"); i >= 0 {
+		rest := raw[i+3:]
+		if at := strings.Index(rest, "/"); at >= 0 {
+			return raw[:i+3] + rest[:at] + "/***"
+		}
+	}
+	return "已配置"
 }
 
 // hashForBootstrap 生成初始口令摘要。与 httpapi 里的算法保持一致（PBKDF2-SHA256/12 万次）。
@@ -312,14 +380,31 @@ func aiConfigPath(opts config.Options) string {
 	return filepath.Join(dir, "ai-config.json")
 }
 
-// openStore 按配置选存储实现。
-func openStore(opts config.Options) (domain.SessionStore, string, error) {
-	if opts.SessionStore == "sqlite" {
+// openDB 按配置打开数据库：配了 PSYCH_DB_URL 就是 PostgreSQL，否则 SQLite 文件。
+func openDB(opts config.Options) (*storage.DB, error) {
+	if strings.TrimSpace(opts.DBUrl) != "" {
+		db, err := storage.OpenPostgres(opts.DBUrl)
+		if err != nil {
+			return nil, err
+		}
+		return db, nil
+	}
+	return storage.Open(opts.SQLitePath)
+}
+
+// openSessionStore 按配置选会话实现。postgres 档复用同一个连接池——
+// 一个进程连两个库，备份与迁移会变成"要记得备份两个地方"。
+func openSessionStore(opts config.Options, db *storage.DB) (domain.SessionStore, string, error) {
+	switch opts.SessionStore {
+	case "postgres":
+		return session.NewFromConn(db.Conn()), "postgres", nil
+	case "sqlite":
 		store, err := session.OpenSQLite(opts.SQLitePath)
 		if err != nil {
 			return nil, "", err
 		}
 		return store, "sqlite:" + opts.SQLitePath, nil
+	default:
+		return session.NewMemory(), "memory", nil
 	}
-	return session.NewMemory(), "memory", nil
 }

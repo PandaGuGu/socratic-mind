@@ -27,6 +27,11 @@ type SessionStore interface {
 	// ListPage 是游标分页：offset 在"一边翻一边新开一轮"时会重复或漏条。
 	ListPage(userID, accountID string, before time.Time, beforeID string, limit int) ([]*Session, error)
 
+	// ListFree 列出"门外"的几段对话，按最近更新倒序。
+	// 单独一个方法而不是在 List 上开参数：门外的读法（标题取第一句、预览取最后一句）
+	// 与屋里完全不同，混在一个返回值里会让调用方每次都再筛一遍。
+	ListFree(userID, accountID string, limit int) ([]*Session, error)
+
 	// ListAll 是后台视图：跨用户列出全部会话（含门外），只给内部接口用。
 	ListAll(limit int) ([]*Session, error)
 

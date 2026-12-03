@@ -87,15 +87,32 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/cbt/sessions/{id}/mood", s.mood)
 	mux.HandleFunc("PUT /api/cbt/sessions/{id}/contact", s.contact)
 	mux.HandleFunc("POST /api/cbt/sessions/{id}/end", s.endSession)
+	mux.HandleFunc("POST /api/cbt/sessions/{id}/notify-contact", s.notifyContact)
 	mux.HandleFunc("POST /api/cbt/sessions/{id}/share", s.createShare)
 	mux.HandleFunc("DELETE /api/cbt/sessions/{id}/shares", s.revokeSharesHandler)
 	mux.HandleFunc("GET /api/cbt/mood/trend", s.moodTrend)
 
 	// 门外：没有步骤的直接对话，令牌与屋里共用一枚。
 	mux.HandleFunc("POST /api/free/start", s.freeStart)
+	mux.HandleFunc("POST /api/free/new", s.freeNew)
+	mux.HandleFunc("GET /api/free/sessions", s.freeSessions)
 	mux.HandleFunc("GET /api/free/current", s.freeCurrent)
 	mux.HandleFunc("GET /api/free/{id}", s.freeGet)
 	mux.HandleFunc("POST /api/free/{id}/messages", s.freeSay)
+
+	// 自评量表：列量表、开一轮、逐题作答、提交、报告与分享。
+	mux.HandleFunc("GET /api/assessments/instruments", s.assessInstruments)
+	mux.HandleFunc("POST /api/assessments/runs", s.assessOpenRun)
+	mux.HandleFunc("GET /api/assessments/runs", s.assessListRuns)
+	mux.HandleFunc("GET /api/assessments/runs/{id}", s.assessGetRun)
+	mux.HandleFunc("POST /api/assessments/runs/{id}/answers", s.assessAnswer)
+	mux.HandleFunc("POST /api/assessments/runs/{id}/submit", s.assessSubmit)
+	mux.HandleFunc("POST /api/assessments/runs/{id}/interpret", s.assessInterpret)
+	mux.HandleFunc("POST /api/assessments/runs/{id}/share", s.assessShare)
+	mux.HandleFunc("DELETE /api/assessments/runs/{id}/share", s.assessRevokeShare)
+	mux.HandleFunc("POST /api/assessments/mood", s.assessMood)
+	mux.HandleFunc("GET /api/assessments/trend", s.assessTrend)
+	mux.HandleFunc("GET /api/share/assessment/{token}", s.openAssessmentShare)
 
 	// 页面内容、身份、知识问答、语音。
 	mux.HandleFunc("GET /api/content", s.content)
@@ -133,6 +150,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /knowledge", s.pageRedirect("knowledge"))
 	mux.HandleFunc("GET /share", s.pageRedirect("share"))
 	mux.HandleFunc("GET /account", s.pageRedirect("account"))
+	mux.HandleFunc("GET /assessment", s.pageRedirect("assessment"))
+	mux.HandleFunc("GET /report", s.pageRedirect("report"))
+	mux.HandleFunc("GET /internal", s.pageRedirect("internal"))
 
 	// 后台登录与成员
 	mux.HandleFunc("POST /api/operator/login", s.operatorLogin)
@@ -166,6 +186,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/internal/policy", s.policySave)
 	mux.HandleFunc("POST /api/internal/policy/test", s.policyTest)
 	mux.HandleFunc("GET /api/internal/guard/audit", s.internalGuardAudit)
+	mux.HandleFunc("GET /api/internal/alerts", s.internalAlerts)
+	mux.HandleFunc("GET /api/internal/assessments", s.internalAssessOverview)
+	mux.HandleFunc("GET /api/internal/assessments/instruments/{code}/draft", s.internalAssessDraft)
+	mux.HandleFunc("POST /api/internal/assessments/instruments/draft", s.internalAssessSaveDraft)
+	mux.HandleFunc("POST /api/internal/assessments/instruments/{code}/{version}/review", s.internalAssessReview)
+	mux.HandleFunc("GET /api/internal/assessments/{id}", s.internalAssessDetail)
 	mux.HandleFunc("GET /api/internal/safety/rules", s.safetyRulesView)
 	mux.HandleFunc("PUT /api/internal/safety/rules", s.internalSafetySave)
 	mux.HandleFunc("POST /api/internal/safety/rules/validate", s.internalSafetyValidate)
@@ -227,7 +253,8 @@ func (s *Server) mountStatic(mux *http.ServeMux) {
 	if s.staticDir == "" {
 		return
 	}
-	for _, name := range []string{"room", "knowledge", "account", "share", "internal", "shared"} {
+	for _, name := range []string{"room", "knowledge", "account", "share", "internal", "shared",
+		"assessment", "report"} {
 		dir := filepath.Join(s.staticDir, name)
 		if _, err := os.Stat(dir); err != nil {
 			continue
@@ -235,13 +262,6 @@ func (s *Server) mountStatic(mux *http.ServeMux) {
 		files := http.FileServer(http.Dir(dir))
 		prefix := "/" + name + "/"
 		mux.Handle("GET "+prefix, http.StripPrefix(prefix, files))
-		// 不带斜杠的入口（/internal）重定向到带斜杠，否则浏览器拿不到相对路径的资源。
-		if name == "internal" {
-			target := prefix
-			mux.HandleFunc("GET /"+name, func(w http.ResponseWriter, r *http.Request) {
-				http.Redirect(w, r, target, http.StatusFound)
-			})
-		}
 	}
 }
 

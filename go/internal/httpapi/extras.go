@@ -7,6 +7,9 @@ import (
 
 	"github.com/socraticmind/psychd/internal/agent"
 	"github.com/socraticmind/psychd/internal/ai"
+	"github.com/socraticmind/psychd/internal/alert"
+	"github.com/socraticmind/psychd/internal/asr"
+	"github.com/socraticmind/psychd/internal/assessment"
 	"github.com/socraticmind/psychd/internal/domain"
 	"github.com/socraticmind/psychd/internal/knowledge"
 	"github.com/socraticmind/psychd/internal/runtime"
@@ -31,8 +34,18 @@ type Extras struct {
 	Ingester   *knowledge.Ingester
 	OnlineEval *agent.OnlineEval
 	GuardAudit *storage.GuardAudit
-	StartedAt  time.Time
-	DevHint    bool
+	// 量表：存储、目录、应用层、分享、报告。少接一个就少一组路由。
+	Assess        *storage.Assessments
+	AssessCatalog *assessment.Catalog
+	AssessService *assessment.Service
+	AssessShares  *assessment.Shares
+	AssessReports *assessment.Reports
+	// 危机告警：编排 + 通道。没接时通知按钮回 501，进程照常起。
+	Alerts *alert.Service
+	// 本机语音转写：没配命令时 Available 为假，接口如实回 503。
+	Asr       *asr.Service
+	StartedAt time.Time
+	DevHint   bool
 	// Enabled 汇总"哪些能力已接入"，用于 overview 与自检。
 	Enabled map[string]bool
 }

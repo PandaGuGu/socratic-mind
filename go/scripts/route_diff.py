@@ -17,7 +17,7 @@ for dirpath, _, files in os.walk(os.path.join(ROOT, 'java/psych-app/src/main/jav
             continue
         m = re.search(r'@RequestMapping\("([^"]+)"\)', src)
         base = m.group(1) if m else ''
-        for mm in re.finditer(r'@(Get|Post|Put|Delete|Patch)Mapping(?:\((?:value\s*=\s*)?([^)]*)\))?', src):
+        for mm in re.finditer(r'@(?:[A-Za-z0-9_.]+\.)?(Get|Post|Put|Delete|Patch)Mapping(?:\((?:value\s*=\s*)?([^)]*)\))?', src):
             verb = mm.group(1).upper()
             arg = mm.group(2) or ''
             p = re.search(r'"([^"]*)"', arg)
@@ -34,6 +34,9 @@ for mm in re.finditer(r'Handle\("(GET|POST|PUT|DELETE|PATCH) ([^"]+)"', src):
     go.append((mm.group(1), mm.group(2)))
 
 def norm(path):
+    # Go 的根路由写成 /{$}（标准库的"只匹配根"写法），Java 写成 /：同一个东西。
+    if path == '/{$}':
+        path = '/'
     path = re.sub(r'\{[^}]+\}', '{x}', path)
     return path.rstrip('/')
 

@@ -2,15 +2,29 @@ package agent
 
 import (
 	"regexp"
+	"strings"
 )
 
-// 模型提示词。Java 版把共享前言放在 classpath:/prompts/cbt/counselor.md，
-// 这里保留成常量：骨架阶段先保证"边界只有一份"，接模型前再挪成可运营的文件。
+// 模型提示词。
 //
-// 接真模型时只改两处：PSYCH_CHAT_URL 指向 OpenAI 兼容端点，以及把 counselor 换成
-// 运营审核过的那一版——流程代码不用动。
+// 共享前言（"不诊断 / 不用药 / 不承诺疗效 / 不替代求助 / 不制造依赖 / 不评判"）
+// 与 Java 版是**同一份文件**：`java/psych-agent/src/main/resources/prompts/cbt/counselor.md`。
+// 启动时由 main 读进来注入（见 SetCounselor），两套实现的边界只有一处事实来源；
+// 读不到文件时才退回下面这个短版，并在日志里明说"只剩演示级约束"。
+//
+// 接真模型时只改两处：PSYCH_CHAT_URL 指向 OpenAI 兼容端点，以及重签这份前言——流程代码不用动。
 const defaultCounselor = `你在协助一个人做 CBT 自助练习。你不做诊断、不给药物或治疗建议、不承诺疗效。
 你不评价这个人，也不替这个人下结论。你只负责把已经发生的事说清楚。`
+
+// SetCounselor 注入共享前言。空字符串被忽略：宁可保留短版，也不要变成"没有边界"。
+func (f *Flow) SetCounselor(text string) {
+	if t := strings.TrimSpace(text); t != "" {
+		f.counselor = t
+	}
+}
+
+// Counselor 返回当前生效的前言，供自检与日志判断"到底加载了哪一版"。
+func (f *Flow) Counselor() string { return f.counselor }
 
 const balanceTask = `你在协助一个人做 CBT 的认知检验。
 给定"原想法"和"新信息"，写一句更接近事实的说法，不超过 40 个字。

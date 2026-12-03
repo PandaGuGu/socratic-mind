@@ -7,6 +7,8 @@ import (
 	"errors"
 	"math"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/socraticmind/psychd/internal/domain"
@@ -15,9 +17,9 @@ import (
 
 // Knowledge 是知识库存储。
 //
-// 与 Java 版 PgKnowledgeStore 的差别只在向量：pgvector 的 <=> 换成
-// "取出候选块 → Go 侧算余弦"。语料规模在几千块这个量级，暴力算一次是毫秒级；
-// 等真到十万块，再换 sqlite-vec 或回 PG 也不影响上层端口。
+// 两种方言共用一套 SQL 与一套分数公式，只在两处分叉：
+// 写向量时按方言编码（BLOB / pgvector 文本），召回时 PostgreSQL+pgvector 先由库排序挑候选。
+// 上层端口不变，所以"换库"不影响 RAG 的任何判断。
 type Knowledge struct{ db *DB }
 
 // NewKnowledge 返回知识库存储。
@@ -58,16 +60,16 @@ ON CONFLICT(id) DO UPDATE SET
 	}
 
 	for _, c := range chunks {
-		var blob []byte
+		var vec any
 		if len(c.Embedding) > 0 {
-			blob = encodeVector(c.Embedding)
+			vec = k.db.vectorArg(c.Embedding)
 		}
 		if _, err := tx.Exec(`INSERT INTO kb_chunk
 (id, document_id, document_version_id, parent_id, chunk_index, title_path, section_path,
  content, embedding, page_start, page_end, language, is_parent)
 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			c.ID, c.DocumentID, c.DocumentVersionID, nullText(c.ParentID), c.Index,
-			nullText(c.TitlePath), nullText(c.SectionPath), c.Content, blob,
+			nullText(c.TitlePath), nullText(c.SectionPath), c.Content, vec,
 			nullInt(c.PageStart), nullInt(c.PageEnd), orDefault(c.Language, "zh"),
 			boolInt(c.Parent)); err != nil {
 			return err
@@ -224,10 +226,18 @@ func (k *Knowledge) PurgeDeletedBefore(cutoff time.Time) (int, error) {
 	return len(ids), nil
 }
 
-// SearchVector 取候选块在 Go 侧算余弦。父块不参与检索。
+// SearchVector 做向量召回。
+//
+// PostgreSQL + pgvector：先让库按 <=> 距离挑候选（这一步才有 ANN 的意义），
+// 再在 Go 侧用同一条余弦公式重算分数——两种库的分数因此完全一致，
+// 换库不会让"同一句话检索出的排序"变样。
+// SQLite（或没装 pgvector 的 PG）：直接取候选块在 Go 侧算余弦。几千块是毫秒级。
 func (k *Knowledge) SearchVector(query []float32, limit int, allowed map[string]bool) ([]domain.RetrievedChunk, error) {
 	if len(query) == 0 {
 		return nil, nil
+	}
+	if k.db.dialect == DialectPostgres && k.db.hasVector {
+		return k.searchVectorPG(query, limit, allowed)
 	}
 	chunks, err := k.childChunks(allowed)
 	if err != nil {
@@ -252,6 +262,70 @@ func (k *Knowledge) SearchVector(query []float32, limit int, allowed map[string]
 		return list[i].score > list[j].score
 	})
 	if limit > 0 && len(list) > limit {
+		list = list[:limit]
+	}
+	out := make([]domain.RetrievedChunk, 0, len(list))
+	for _, item := range list {
+		out = append(out, domain.RetrievedChunk{Chunk: item.chunk, Score: item.score, Via: "vector"})
+	}
+	return out, nil
+}
+
+// searchVectorPG 让库先按余弦距离挑候选，再在 Go 侧重算分数。
+// 取回的数量是 limit 的四倍：ACL 过滤发生在取回之后，留出余量不会因为
+// "前 20 条都在别的机构的文档里"而返回空。
+func (k *Knowledge) searchVectorPG(query []float32, limit int, allowed map[string]bool) ([]domain.RetrievedChunk, error) {
+	if limit <= 0 {
+		limit = 20
+	}
+	probe := limit * 4
+	if probe < 40 {
+		probe = 40
+	}
+	rows, err := k.db.sql.Query(`SELECT c.id FROM kb_chunk c
+JOIN kb_document d ON d.id = c.document_id
+WHERE c.is_parent = 0 AND d.status = 'published' AND d.deleted_at IS NULL AND c.embedding IS NOT NULL
+ORDER BY c.embedding <=> ?::vector
+LIMIT ?`, encodeVectorText(query), probe)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, probe)
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err == nil {
+			ids = append(ids, id)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	chunks, err := k.ChunksByIDs(ids)
+	if err != nil {
+		return nil, err
+	}
+	type scored struct {
+		chunk domain.Chunk
+		score float64
+	}
+	list := make([]scored, 0, len(chunks))
+	for _, c := range chunks {
+		if len(c.Embedding) == 0 {
+			continue
+		}
+		if allowed != nil && !allowed[c.DocumentID] {
+			continue
+		}
+		list = append(list, scored{chunk: c, score: text.Cosine(query, c.Embedding)})
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].score == list[j].score {
+			return list[i].chunk.ID < list[j].chunk.ID
+		}
+		return list[i].score > list[j].score
+	})
+	if len(list) > limit {
 		list = list[:limit]
 	}
 	out := make([]domain.RetrievedChunk, 0, len(list))
@@ -430,7 +504,7 @@ func scanChunk(row interface{ Scan(...any) error }) (domain.Chunk, error) {
 	return c, nil
 }
 
-// encodeVector 用 float32 小端字节序存向量。
+// encodeVector 用 float32 小端字节序存向量（SQLite 档）。
 func encodeVector(v []float32) []byte {
 	buf := new(bytes.Buffer)
 	buf.Grow(len(v) * 4)
@@ -440,7 +514,29 @@ func encodeVector(v []float32) []byte {
 	return buf.Bytes()
 }
 
+// encodeVectorText 是 pgvector 的文本格式：[1.5,2,3]。
+// 之所以不用二进制：pgx 对 vector 这个类型没有编解码器，文本是唯一两端都认的写法，
+// 而它同时也让"没有 pgvector、列退化成 TEXT"的那条路不用改代码。
+func encodeVectorText(v []float32) string {
+	var b strings.Builder
+	b.Grow(len(v) * 8)
+	b.WriteByte('[')
+	for i, f := range v {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(strconv.FormatFloat(float64(f), 'g', -1, 32))
+	}
+	b.WriteByte(']')
+	return b.String()
+}
+
+// decodeVector 同时认两种格式：二进制（SQLite）与 pgvector 文本（PostgreSQL）。
+// 用首尾字符判定，而不是看列类型——调用方拿到的是 []byte，没有类型信息。
 func decodeVector(raw []byte) []float32 {
+	if len(raw) >= 2 && raw[0] == '[' && raw[len(raw)-1] == ']' {
+		return decodeVectorText(string(raw))
+	}
 	n := len(raw) / 4
 	out := make([]float32, n)
 	for i := 0; i < n; i++ {
@@ -448,6 +544,31 @@ func decodeVector(raw []byte) []float32 {
 		out[i] = math.Float32frombits(bits)
 	}
 	return out
+}
+
+func decodeVectorText(raw string) []float32 {
+	body := strings.TrimSuffix(strings.TrimPrefix(raw, "["), "]")
+	if body == "" {
+		return nil
+	}
+	parts := strings.Split(body, ",")
+	out := make([]float32, 0, len(parts))
+	for _, p := range parts {
+		f, err := strconv.ParseFloat(strings.TrimSpace(p), 32)
+		if err != nil {
+			return out
+		}
+		out = append(out, float32(f))
+	}
+	return out
+}
+
+// vectorArg 按方言决定写库时的参数形态。
+func (d *DB) vectorArg(v []float32) any {
+	if d.dialect == DialectPostgres {
+		return encodeVectorText(v)
+	}
+	return encodeVector(v)
 }
 
 func nullInt(v *int) any {

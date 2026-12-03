@@ -5,8 +5,8 @@
 流程由代码推进，模型只在被允许的位置说话。知识问答的每条结论都能指回证据；
 CBT 的每一步都能说清走到哪、谁确认过。
 
-`v0.9.2` · 两套实现并排：`java/`（Java 21 / Spring Boot 3.5）与 `go/`（Go 1.27 标准库）·
-H2 / PostgreSQL 16 + pgvector / SQLite · 299 项测试通过 · 未上线
+`v0.9.3` · 两套实现并排：`java/`（Java 21 / Spring Boot 3.5）与 `go/`（Go 1.27 标准库）·
+H2 / PostgreSQL 16 + pgvector / SQLite · 两端表名同列 · 299 + 51 项测试通过 · 未上线
 
 ![房间：点一下小人，它才开始问](docs/assets/current/room.png)
 
@@ -68,7 +68,7 @@ mvn -o package
 export PSYCH_USER_SECRET="换成你自己的随机串，至少 16 字节"
 export PSYCH_INTERNAL_TOKEN="dev-internal-token"
 
-java -jar psych-app/target/psych-app-0.8.0.jar \
+java -jar psych-app/target/psych-app-0.9.3.jar \
   --server.port=8099 --spring.profiles.active=h2        # 默认接本机 Ollama
 # 没有 Ollama 只想看流程：--spring.profiles.active=h2,stub
 ```
@@ -190,20 +190,25 @@ java/                     Java 21 + Spring Boot 3.5（默认部署形态）
 
 go/                       Go 1.27 + 标准库（同一套契约的移植，见 go/README.md）
 ├── cmd/psychd            显式装配入口
-└── internal/             domain · session · knowledge · rag · agent · storage · ai · guard
-                          · httpapi · runtime · config · ratelimit · text · support
+└── internal/             domain · session · knowledge · rag · agent · assessment · alert
+                          · storage · ai · guard · httpapi · runtime · config · ratelimit · text · support
 ```
 
 依赖单向：`app → agent / infrastructure → knowledge / rag / session → common`。
 `rag` 不依赖 `agent`，换库或换模型只改 `infrastructure` 里的适配器。详见 [模块与技术栈](docs/02-架构/01-模块与技术栈.md)。
 
-Go 版复用 `java/config` 与 `java/psych-app` 的静态页面，只把运行时换成 SQLite + 一个进程：
+Go 版复用 `java/config` 与 `java/psych-app` 的静态页面，只把运行时换成"一个进程 + 一个库"：
 
 ```bash
 cd go && go run ./cmd/psychd      # → http://localhost:8099/room/，无模型、无数据库、无 Docker
+
+# 要和 Java 版共用同一个库（表名、列名、索引名一致）：
+PSYCH_DB_URL="postgres://postgres:postgres@localhost:5432/socratic" go run ./cmd/psychd
 ```
 
-原有 112 条路由仍逐条对齐、接口契约逐字段对齐；v0.9.2 的危机告警链路（`/notify-contact` 与后台 `/alerts`）目前只在 Java 版。
+135 条路由逐条对齐、接口契约逐字段对齐；v0.9.2 的量表模块（PHQ-9、报告一次性分享、后台签字与逐题明细）
+与危机告警链路（`/notify-contact`、后台 `/alerts`、webhook 投递留痕）在 Go 侧同样落地。
+存储层支持 SQLite 与 PostgreSQL 两种方言，换库只改一个环境变量。
 Go 版能力面、性能对照与已知差异见 [go/README](go/README.md)。
 
 ## 后台
@@ -229,6 +234,8 @@ Go 版能力面、性能对照与已知差异见 [go/README](go/README.md)。
   自评量表（PHQ-9 v1：量表即配置、逐题落库、只分档不出结论、第 9 题硬走安全通道）；
   等待可解释可取消、失败保留原文、窗外可搜索；`mvn -o test` 全量通过，
   H2 档与容器档均实跑。
+- **Go 侧同口径**：135 条路由、24 张表、量表与告警全链路、本机语音转写、与 Java 同一份系统提示词前言，
+  SQLite 与 PostgreSQL 各实跑一遍（`go test ./...` 56 项）；两端的表名、列名、索引名一致，切库不改业务代码。
 - **只在小样本上验证**：真实模型仅 CPU 跑过（34 条正式集），单轮 30–60 秒；安全集 25 条、流程集 8 条。
 - **明确未做**：临床审核签字、邮箱验证、真人兜底、跨会话疗程、量表常模百分位与跨周随访、
   GPU/云端成本对比、token 级流式。
@@ -244,6 +251,7 @@ Go 版能力面、性能对照与已知差异见 [go/README](go/README.md)。
 | 改流程或规则 | [流程与状态](docs/02-架构/02-流程与状态.md) → [CBT 状态机](docs/03-设计/01-CBT状态机.md) → [安全与转介](docs/03-设计/02-安全与转介.md) |
 | 上线与运维 | [内部后台](docs/03-设计/03-内部后台.md) → [deploy/README](deploy/README.md) |
 | 看证据与取舍 | [版本记录](docs/06-评估/01-版本记录.md) → [评估与测试集](docs/06-评估/02-评估与测试集.md) |
+| 比两版快慢 | [与 Java 版性能对照](docs/06-评估/05-性能对照.md)：启动、内存、延迟、并发吞吐与复跑命令 |
 | 全部文档 | [docs/README](docs/README.md)（一页地图） |
 
 ## 边界与许可

@@ -39,7 +39,16 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 // writeError 把错误映射成状态码。映射规则与 Java 版逐条对齐：
 // 不存在一律 404（包括"不是你的会话"），状态冲突 409，参数问题 422。
 func writeError(w http.ResponseWriter, err error) {
+	var invalid domain.ErrInvalid
+	var conflict domain.ErrConflict
+	var missing domain.ErrNotFoundMsg
 	switch {
+	case errors.As(err, &missing):
+		writeJSON(w, http.StatusNotFound, apiError{Code: "NOT_FOUND", Message: missing.Msg})
+	case errors.As(err, &invalid):
+		writeJSON(w, http.StatusUnprocessableEntity, apiError{Code: "INVALID_ARGUMENT", Message: invalid.Msg})
+	case errors.As(err, &conflict):
+		writeJSON(w, http.StatusConflict, apiError{Code: "CONFLICT", Message: conflict.Msg})
 	case errors.Is(err, domain.ErrNotFound), errors.Is(err, agent.ErrWrongDoor),
 		errors.Is(err, agent.ErrFreeNotFound):
 		writeJSON(w, http.StatusNotFound, apiError{Code: "NOT_FOUND", Message: "会话不存在"})

@@ -226,6 +226,11 @@ func (s *Server) internalAck(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	// "已处理"要同时关掉会话标记与告警：两个列表看的是同一件事，
+	// 只关一边会让后台一直留着一行没人认领的告警。
+	if svc := s.alertService(); svc != nil {
+		svc.Ack(sess.ID, sess.SafetyAckBy)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"sessionId": sess.ID, "ackedAt": now, "by": sess.SafetyAckBy})
 }
 

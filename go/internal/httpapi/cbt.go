@@ -126,6 +126,9 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	// 每轮之后看一眼要不要告警：命中 hold / review 就在这里落一条，
+	// 不必等后台刷新列表才发现"有人在等"。
+	s.observeSafety(id)
 	writeJSON(w, http.StatusOK, result)
 }
 
@@ -157,6 +160,7 @@ func (s *Server) confirm(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	s.observeSafety(id)
 	writeJSON(w, http.StatusOK, result)
 }
 
@@ -269,9 +273,14 @@ func (s *Server) contact(w http.ResponseWriter, r *http.Request) {
 		writeError(w, domain.ErrNotFound)
 		return
 	}
+	previousPhone := sess.ContactPhone
 	sess.ContactName = trimOrEmpty(req.Name)
 	sess.ContactPhone = trimOrEmpty(cleanPhone(req.Phone))
 	sess.ContactRelation = trimOrEmpty(req.Relation)
+	// 改号码即撤回授权：授权是"同意通知这个人"，换了人就不再有效。
+	if sess.ContactPhone != previousPhone {
+		sess.ContactConsentAt = nil
+	}
 	sess.UpdatedAt = time.Now().UTC()
 	if err := s.store.Save(sess); err != nil {
 		writeError(w, err)
@@ -401,12 +410,6 @@ func (s *Server) currentAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusUnauthorized, apiError{Code: "UNAUTHORIZED", Message: "未登录"})
-}
-
-// freeChat 的占位错误：ASR 没配就明说，不偷偷把音频发到云端。
-func (s *Server) transcribe(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusServiceUnavailable,
-		apiError{Code: "UNAVAILABLE", Message: "本机没有配置语音转写，可以直接打字"})
 }
 
 // internalHint 给页面一个"后台入口在不在"的答案；骨架里恒为关闭。

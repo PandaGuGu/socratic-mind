@@ -176,7 +176,7 @@ docker compose exec postgres psql -U psych -d psych -c "SELECT extversion FROM p
 名字与端口都错开，两档可同时存在。然后：
 
 ```bash
-java -jar java/psych-app/target/psych-app-0.9.2.jar \
+java -jar java/psych-app/target/psych-app-0.9.3.jar \
   --spring.profiles.active=pg \
   --psych.db.url=jdbc:postgresql://localhost:5432/psych
 ```

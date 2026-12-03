@@ -121,11 +121,14 @@ type Session struct {
 	MoodPoints       []MoodPoint `json:"moodPoints,omitempty"`
 	Distortions      []string    `json:"distortions,omitempty"`
 
-	ContactName     string     `json:"contactName,omitempty"`
-	ContactPhone    string     `json:"contactPhone,omitempty"`
-	ContactRelation string     `json:"contactRelation,omitempty"`
-	SafetyAckAt     *time.Time `json:"safetyAckAt,omitempty"`
-	SafetyAckBy     string     `json:"safetyAckBy,omitempty"`
+	ContactName     string `json:"contactName,omitempty"`
+	ContactPhone    string `json:"contactPhone,omitempty"`
+	ContactRelation string `json:"contactRelation,omitempty"`
+	// ContactConsentAt 是"用户授权在这种情况下可以通知联系人"的时间。
+	// 没有它就只能回显、不能发送——改号码会撤回，卡片上取消也会撤回。
+	ContactConsentAt *time.Time `json:"contactConsentAt,omitempty"`
+	SafetyAckAt      *time.Time `json:"safetyAckAt,omitempty"`
+	SafetyAckBy      string     `json:"safetyAckBy,omitempty"`
 
 	CandidateThought     string `json:"candidateThought,omitempty"`
 	UserConfirmedThought string `json:"userConfirmedThought,omitempty"`
@@ -220,6 +223,10 @@ func (s *Session) Clone() *Session {
 	if s.SafetyAckAt != nil {
 		at := *s.SafetyAckAt
 		cp.SafetyAckAt = &at
+	}
+	if s.ContactConsentAt != nil {
+		at := *s.ContactConsentAt
+		cp.ContactConsentAt = &at
 	}
 	return &cp
 }

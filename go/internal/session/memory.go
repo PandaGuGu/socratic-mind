@@ -63,6 +63,24 @@ func (m *Memory) ListPage(userID, accountID string, before time.Time, beforeID s
 	return cutPage(all, before, beforeID, limit), nil
 }
 
+// ListFree 只列门外那几段，按最近更新倒序。
+func (m *Memory) ListFree(userID, accountID string, limit int) ([]*domain.Session, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := make([]*domain.Session, 0, 8)
+	for _, s := range m.rows {
+		if s.Stage != domain.Free || !visible(s, userID, accountID) {
+			continue
+		}
+		out = append(out, s.Clone())
+	}
+	sortByUpdatedDesc(out)
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
 func (m *Memory) FindOpenFree(userID, accountID string) (*domain.Session, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -94,6 +112,21 @@ func (m *Memory) ListAll(limit int) ([]*domain.Session, error) {
 		out = out[:limit]
 	}
 	return out, nil
+}
+
+// sortByUpdatedDesc 按"最后一句是什么时候说的"排序：门外没有阶段，
+// 更新时间才是这段对话的位置。
+func sortByUpdatedDesc(list []*domain.Session) {
+	sort.SliceStable(list, func(i, j int) bool {
+		left, right := list[i].UpdatedAt, list[j].UpdatedAt
+		if left.IsZero() {
+			left = list[i].CreatedAt
+		}
+		if right.IsZero() {
+			right = list[j].CreatedAt
+		}
+		return right.Before(left)
+	})
 }
 
 func (m *Memory) Close() error { return nil }

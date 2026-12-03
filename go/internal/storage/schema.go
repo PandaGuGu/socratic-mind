@@ -1,23 +1,38 @@
-// Package storage 是落库实现（SQLite）。
+// Package storage 是落库实现：默认 SQLite，可切 PostgreSQL。
 //
 // 与 Java 版的关系：Jdbc*/Pg* 那些类在这里合并成一个包，因为表结构是同一套业务契约，
-// 分开写只会多出四份事务边界。差异只有一处：pgvector 换成 BLOB + Go 侧余弦相似度。
+// 分开写只会多出四份事务边界。两种库共用同一套列名与语义，
+// 差别收敛在三处：占位符（? → $n）、DDL 类型、向量的存取格式（见 dialect.go / knowledge.go）。
 package storage
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
-	_ "modernc.org/sqlite" // 纯 Go 驱动
+	_ "github.com/jackc/pgx/v5/stdlib" // PostgreSQL 驱动
+	_ "modernc.org/sqlite"             // 纯 Go 驱动，无 CGO
 )
 
-// DB 包住一个 SQLite 连接。
+// DB 包住一个数据库连接，并记住它是哪种方言。
 type DB struct {
-	sql *sql.DB
+	sql       Conn
+	raw       *sql.DB
+	dialect   Dialect
+	hasVector bool // 仅 PostgreSQL：pgvector 扩展是否可用
 }
+
+// Dialect 返回当前方言，供上层决定少量 SQL 写法（如向量排序）。
+func (d *DB) Dialect() Dialect { return d.dialect }
+
+// HasVector 表示 PostgreSQL 上是否装了 pgvector。
+// 没装也能跑：向量以文本存、在 Go 侧算余弦，功能一致，只是少了库内 ANN。
+func (d *DB) HasVector() bool { return d.hasVector }
 
 const schema = `
 CREATE TABLE IF NOT EXISTS app_account (
@@ -206,7 +221,21 @@ CREATE TABLE IF NOT EXISTS rate_limit_counter (
 CREATE INDEX IF NOT EXISTS idx_rate_limit_expiry ON rate_limit_counter(expires_at);
 `
 
-// Open 打开数据库并确保表结构存在。
+// sqliteVectorColumn / pgVectorColumn 决定向量列怎么存。
+//
+// pgvector 在就存 vector，可直接用 <=> 排序；不在就退回 TEXT（同样的文本格式），
+// 由应用层算余弦。两条路对上层是同一个端口，所以不需要两套检索代码。
+func embeddingColumn(d Dialect, hasVector bool) string {
+	if d == DialectPostgres && hasVector {
+		return "vector"
+	}
+	if d == DialectPostgres {
+		return "TEXT"
+	}
+	return "BLOB"
+}
+
+// Open 打开 SQLite 并确保表结构存在。
 func Open(path string) (*DB, error) {
 	if dir := filepath.Dir(path); dir != "" && dir != "." {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -214,22 +243,127 @@ func Open(path string) (*DB, error) {
 		}
 	}
 	dsn := path + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(0)"
-	// 会话表已由 session 包建过；这里用同一个驱动打开另一条连接，读的是同一个文件。
-	conn, err := sql.Open("sqlite", dsn)
+	raw, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("打开 SQLite 失败：%w", err)
 	}
-	conn.SetMaxOpenConns(1)
-	if _, err := conn.Exec(schema); err != nil {
-		conn.Close()
-		return nil, fmt.Errorf("建表失败：%w", err)
+	// 单写者：SQLite 的并发写靠排队，放开连接数只会让 "database is locked" 变多。
+	raw.SetMaxOpenConns(1)
+	db := &DB{sql: sqliteConn{db: raw}, raw: raw, dialect: DialectSQLite}
+	if err := db.migrate(schema + sessionSchema + assessmentSchemaSQLite + alertSchemaSQLite); err != nil {
+		raw.Close()
+		return nil, err
 	}
-	// 会话表可能由 session 包创建；这里补一次，避免两个包各自持有一半 schema。
-	if _, err := conn.Exec(sessionSchema); err != nil {
-		conn.Close()
-		return nil, fmt.Errorf("建会话表失败：%w", err)
+	return db, nil
+}
+
+// OpenPostgres 打开 PostgreSQL 并确保表结构存在。
+//
+// 传进来的 dsn 就是 Java 版 spring.datasource.url 那一串（jdbc: 前缀会被去掉）：
+// 两个实现连同一个库，是这个选项存在的全部理由。
+func OpenPostgres(dsn string) (*DB, error) {
+	dsn = normalizePGDSN(dsn)
+	raw, err := sql.Open("pgx", dsn)
+	if err != nil {
+		return nil, fmt.Errorf("打开 PostgreSQL 失败：%w", err)
 	}
-	return &DB{sql: conn}, nil
+	raw.SetMaxOpenConns(20)
+	raw.SetMaxIdleConns(5)
+	raw.SetConnMaxLifetime(time.Hour)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := raw.PingContext(ctx); err != nil {
+		raw.Close()
+		return nil, fmt.Errorf("连不上 PostgreSQL（%s）：%w", maskDSN(dsn), err)
+	}
+
+	db := &DB{sql: pgConn{db: raw}, raw: raw, dialect: DialectPostgres}
+	// 有 pgvector 就用库内距离排序；没有就不装、不报错，只是退回应用层余弦。
+	if _, err := raw.ExecContext(ctx, `CREATE EXTENSION IF NOT EXISTS vector`); err != nil {
+		slog.Warn("pgvector 不可用，向量改为文本存储 + 应用层余弦（功能一致，少了库内 ANN）",
+			"err", err)
+	} else {
+		db.hasVector = true
+	}
+	if err := db.migrate(pgSchema(db.hasVector) + pgSessionSchema + pgAssessmentSchema() + pgAlertSchema); err != nil {
+		raw.Close()
+		return nil, err
+	}
+	return db, nil
+}
+
+// migrate 逐条执行 DDL，但整体放在一个事务里。
+//
+// 两条约束同时要满足：pgx 的扩展协议不接受一次多条语句，所以要拆开逐条发；
+// 但每条语句各自提交会让 SQLite 每条都 fsync 一次，空库冷启动从 0.6 秒变成 3 秒多
+// （Windows 上尤其明显）。包进一个事务，既有"出错能指出是哪一句"，又只有一次刷盘。
+func (d *DB) migrate(script string) error {
+	tx, err := d.sql.Begin()
+	if err != nil {
+		return fmt.Errorf("建表事务开启失败：%w", err)
+	}
+	for _, stmt := range splitStatements(script) {
+		if _, err := tx.Exec(stmt); err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("建表失败：%s：%w", firstLine(stmt), err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		_ = tx.Rollback()
+		return fmt.Errorf("建表事务提交失败：%w", err)
+	}
+	return nil
+}
+
+// splitStatements 按行切分，语句以行尾分号结束。
+// 本项目的 DDL 全部是这种写法，不需要完整的 SQL 词法分析。
+func splitStatements(script string) []string {
+	var out []string
+	var cur strings.Builder
+	for _, line := range strings.Split(script, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "--") {
+			continue
+		}
+		cur.WriteString(line)
+		cur.WriteString("\n")
+		if strings.HasSuffix(trimmed, ";") {
+			out = append(out, strings.TrimSpace(cur.String()))
+			cur.Reset()
+		}
+	}
+	if rest := strings.TrimSpace(cur.String()); rest != "" {
+		out = append(out, rest)
+	}
+	return out
+}
+
+func firstLine(stmt string) string {
+	if i := strings.IndexByte(stmt, '\n'); i > 0 {
+		return stmt[:i]
+	}
+	return stmt
+}
+
+// normalizePGDSN 接受 Java 风格的 jdbc:postgresql://… 与带参数的 URL。
+func normalizePGDSN(dsn string) string {
+	dsn = strings.TrimSpace(dsn)
+	dsn = strings.TrimPrefix(dsn, "jdbc:")
+	// postgresql:// 与 postgres:// 都能被 pgx 识别，这里只把 Java 常见的
+	// ?user=&password= 保留原样——pgx 同样支持。
+	return dsn
+}
+
+// maskDSN 只留主机与库名，避免把口令写进日志。
+func maskDSN(dsn string) string {
+	if i := strings.Index(dsn, "://"); i >= 0 {
+		rest := dsn[i+3:]
+		if at := strings.LastIndex(rest, "@"); at >= 0 {
+			return dsn[:i+3] + "***@" + rest[at+1:]
+		}
+	}
+	return "已配置"
 }
 
 // sessionSchema 与 session/sqlite.go 保持一致（两边都要能单独建表）。
@@ -249,26 +383,38 @@ CREATE INDEX IF NOT EXISTS idx_sessions_account ON cbt_sessions(account_id, crea
 `
 
 // SQL 暴露底层连接给会话存储共用（同一个文件、同一把锁）。
-func (d *DB) SQL() *sql.DB { return d.sql }
+func (d *DB) SQL() *sql.DB { return d.raw }
+
+// Conn 把连接交给同进程的其它存储共用（会话表与会话存储读同一个库）。
+func (d *DB) Conn() Conn { return d.sql }
 
 // Close 关闭连接。
 func (d *DB) Close() error { return d.sql.Close() }
 
 // addColumn 做幂等加列：SQLite 的 ALTER TABLE 不支持 IF NOT EXISTS，
-// 先查 pragma 再加，老库升级时才不会报错。
+// 先查元数据再加，老库升级时才不会报错。
 func (d *DB) addColumn(table, column, ddl string) error {
-	rows, err := d.sql.Query(`SELECT name FROM pragma_table_info(?)`, table)
+	var exists int
+	var err error
+	if d.dialect == DialectPostgres {
+		err = d.sql.QueryRow(`SELECT count(*) FROM information_schema.columns
+WHERE table_name = ? AND column_name = ?`, table, column).Scan(&exists)
+	} else {
+		err = d.sql.QueryRow(`SELECT count(*) FROM pragma_table_info(?) WHERE name = ?`,
+			table, column).Scan(&exists)
+	}
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err == nil && name == column {
-			return nil
-		}
+	if exists > 0 {
+		return nil
 	}
-	_, err = d.sql.Exec(fmt.Sprintf(`ALTER TABLE %s ADD COLUMN %s %s`, table, column, ddl))
+	// PostgreSQL 原生支持 IF NOT EXISTS，SQLite 不支持。
+	stmt := fmt.Sprintf(`ALTER TABLE %s ADD COLUMN %s %s`, table, column, ddl)
+	if d.dialect == DialectPostgres {
+		stmt = fmt.Sprintf(`ALTER TABLE %s ADD COLUMN IF NOT EXISTS %s %s`, table, column, ddl)
+	}
+	_, err = d.sql.Exec(stmt)
 	if err != nil && !strings.Contains(err.Error(), "duplicate column") {
 		return err
 	}
